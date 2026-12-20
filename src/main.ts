@@ -4,8 +4,31 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
 const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const PROJECTS = ['道路整備事業','橋梁更新事業','上下水道更新事業','河川改修事業','防災・減災事業','公共施設更新事業','通信インフラ整備事業','エネルギーインフラ整備事業','港湾・空港整備事業'];
-const TECHNOLOGIES = ['橋梁点検技術','非破壊検査','遠隔点検','ドローン点検','AI画像解析','センサー技術','劣化診断技術','長寿命化技術','耐震補強技術','新しい建設材料'];
+interface CategoryInfo { name: string; summary: string; source: string; url: string }
+const CONFIRMED = '確認日：2026年12月20日／確認状態：公式情報で確認';
+const PROJECTS: CategoryInfo[] = [
+  { name: '道路整備事業', summary: '道路管理者は橋梁・トンネル・道路附属物等を5年に1回、近接目視を基本に点検し、健全性を4段階（Ⅰ～Ⅳ）で診断して必要な措置を講じる仕組みが公式資料で確認できます。個別事業の進捗は各道路管理者の公表情報で確認してください。', source: '国土交通省「各分野の維持管理におけるメンテナンスサイクルの概要」', url: 'https://www.mlit.go.jp/common/001217590.pdf' },
+  { name: '橋梁更新事業', summary: '橋梁は定期点検要領に基づき近接目視を基本に点検し、必要に応じて触診・打音等の非破壊検査を併用します。診断結果に応じた修繕・更新が個別施設計画で進められます。', source: '国土交通省「各分野の維持管理におけるメンテナンスサイクルの概要」', url: 'https://www.mlit.go.jp/common/001217590.pdf' },
+  { name: '上下水道更新事業', summary: '国土交通省は水道施設の耐震化推進を公表しており、施設更新に合わせて耐震性のある施設へ換えていく方針と、重要度・優先度を考慮した計画的耐震化への助言・指導が確認できます。', source: '国土交通省「水道施設の耐震化の推進」', url: 'https://www.mlit.go.jp/mizukokudo/watersupply/stf_seisakunitsuite_bunya_topics_bukyoku_kenkou_suido_taishin_index.html' },
+  { name: '河川改修事業', summary: '流域治水対策として河道掘削、堤防整備・強化、耐震対策、ダムの事前放流、ダム・遊水地整備等を実施することが公式成果事例で確認できます。', source: '内閣官房「防災・減災、国土強靱化のための5か年加速化対策 成果事例」', url: 'https://www.cas.go.jp/jp/seisaku/kokudo_kyoujinka/kouhou/5kanen-seika/pdf/06_chapter3-1-1.pdf' },
+  { name: '防災・減災事業', summary: '5か年加速化対策では流域治水、交通ネットワーク・ライフライン維持、予防保全型インフラメンテナンスへの転換、デジタル化などが対策として整理されています。', source: '内閣官房「防災・減災、国土強靱化のための5か年加速化対策 成果事例」', url: 'https://www.cas.go.jp/jp/seisaku/kokudo_kyoujinka/kouhou/5kanen-seika/pdf/06_chapter3-1-1.pdf' },
+  { name: '公共施設更新事業', summary: '公共施設等総合管理計画と個別施設計画により、対象施設・計画期間・優先順位・対策内容と時期・対策費用を定めて更新・長寿命化を進める体系が公式資料で確認できます。', source: '国土交通省関東地方整備局「長寿命化修繕計画（個別施設計画）の策定状況」', url: 'https://www.ktr.mlit.go.jp/ktr_content/content/000894954.pdf' },
+  { name: '通信インフラ整備事業', summary: '総務省のデジタル田園都市国家インフラ整備計画（改訂版）では、光ファイバ未整備地域の解消、5G整備、データセンター・海底ケーブル、Beyond 5Gの取組が示されています。', source: '総務省「デジタル田園都市国家インフラ整備計画（改訂版）」', url: 'https://www.soumu.go.jp/main_content/000877890.pdf' },
+  { name: 'エネルギーインフラ整備事業', summary: '資源エネルギー庁資料では、脱炭素電源の活用と電力需要増に対応するため、地域間連系線や地内基幹系統など送配電網整備の加速が課題として示されています。個別設備の詳細は掲載しません。', source: '資源エネルギー庁「GX実現に向けた系統整備のあり方について」', url: 'https://www.cas.go.jp/jp/seisaku/gx_jikkou_kaigi/sangyoritchi_wg/dai5/shiryo2.pdf' },
+  { name: '港湾・空港整備事業', summary: '国土交通省資料では、港湾施設・空港土木施設も点検対象として整理され、空港土木施設は滑走路・誘導路・エプロン等が3年に1回、その他施設が5年に1回の点検頻度として示されています。', source: '国土交通省「インフラ老朽化対策の取り組み」', url: 'https://www.mlit.go.jp/sogoseisaku/kanminrenkei/content/001972965.pdf' },
+];
+const TECHNOLOGIES: CategoryInfo[] = [
+  { name: '橋梁点検技術', summary: '橋梁点検の新技術として、ドローンやポールカメラによる近接目視点検支援、画像計測、AIによるひびわれ検出などがNETIS性能カタログ資料で確認できます。', source: '国土交通省中国地方整備局「橋梁点検の新技術」', url: 'https://www.cgr.mlit.go.jp/cmc/common/img/technical_support/new_technology/tenken240401.pdf' },
+  { name: '非破壊検査', summary: '非破壊検査は物を壊さずに内部・表面のきずや劣化を調べる技術で、超音波・磁粉・浸透・渦流・放射線透過などの試験法が研修資料で確認できます。', source: '国土交通省中国地方整備局「非破壊検査技術」研修資料', url: 'https://www.cgr.mlit.go.jp/cmc/common/img/training/repair2021/text_repair2021_09.pdf' },
+  { name: '遠隔点検', summary: '近畿道路メンテナンスセンターでは、NETIS登録技術や点検支援技術性能カタログ掲載技術を活用し、近接目視と同等の評価が行えると判断して点検効率化に使っている事例が確認できます。', source: '国土交通省近畿地方整備局 近畿道路メンテナンスセンター「技術資料」', url: 'https://www.kkr.mlit.go.jp/rd_mainte/documentation/index.html' },
+  { name: 'ドローン点検', summary: '水中ドローン、狭小空間専用ドローン、360度周囲認識ドローン等を用いた橋梁点検支援技術の活用事例が公式ページで確認できます。', source: '国土交通省近畿地方整備局 近畿道路メンテナンスセンター「技術資料」', url: 'https://www.kkr.mlit.go.jp/rd_mainte/documentation/index.html' },
+  { name: 'AI画像解析', summary: 'ドローン撮影画像へのAI画像解析によるひびわれ抽出や、写真からひび割れを自動検出・幅計測する技術の活用事例が公式ページで確認できます。最終判断は技術者が行います。', source: '国土交通省近畿地方整備局 近畿道路メンテナンスセンター「技術資料」', url: 'https://www.kkr.mlit.go.jp/rd_mainte/documentation/index.html' },
+  { name: 'センサー技術', summary: '社会インフラのモニタリング技術として、センサやITを活用して状態を効率的に把握する新技術の開発・導入と現場実証が国土交通省資料で確認できます。', source: '国土交通省「社会インフラのモニタリング技術」', url: 'https://www.mlit.go.jp/common/001176660.pdf' },
+  { name: '劣化診断技術', summary: '橋梁・トンネル等の健全性はⅠ健全、Ⅱ予防保全段階、Ⅲ早期措置段階、Ⅳ緊急措置段階の4段階で診断する区分が公式資料で確認できます。建設年度だけで劣化は判断しません。', source: '国土交通省「各分野の維持管理におけるメンテナンスサイクルの概要」', url: 'https://www.mlit.go.jp/common/001217590.pdf' },
+  { name: '長寿命化技術', summary: 'インフラ長寿命化計画（行動計画）と個別施設計画を核に、定期点検・診断、修繕・更新、情報記録・活用のメンテナンスサイクルを構築する方針が公式資料で確認できます。', source: '国土交通省関東地方整備局「長寿命化修繕計画（個別施設計画）の策定状況」', url: 'https://www.ktr.mlit.go.jp/ktr_content/content/000894954.pdf' },
+  { name: '耐震補強技術', summary: '橋梁補修の新技術資料では、地震力を低減する粘性ダンパー、変位制限装置、炭素繊維シートによるコンクリート補修・補強など耐震・補強技術が確認できます。', source: '国土交通省中国地方整備局「橋梁補修（措置）の新技術」', url: 'https://www.cgr.mlit.go.jp/cmc/common/img/technical_support/new_technology/soti211001.pdf' },
+  { name: '新しい建設材料', summary: '炭素繊維シートや炭素繊維集成板を接着してコンクリート構造物を補修・補強する工法など、新材料を用いた措置技術が公式資料で確認できます。適用可否は専門技術者の判断が必要です。', source: '国土交通省中国地方整備局「橋梁補修（措置）の新技術」', url: 'https://www.cgr.mlit.go.jp/cmc/common/img/technical_support/new_technology/soti211001.pdf' },
+];
 const CATEGORIES = ['道路','橋梁','トンネル','鉄道・交通施設','上水道','下水道','河川・治水','電力（公開情報）','通信（公開情報）','港湾','空港','公共施設','ごみ処理・清掃','防災施設'];
 
 interface DatasetDef {
@@ -356,7 +379,7 @@ const STAT_COLUMNS: Array<[string, string]> = [
 function aggregateTable(title: string, data: Record<string, number> | undefined, unit: string): HTMLElement {
   const wrap = el('div', '');
   wrap.append(el('h3', '', title));
-  if (!data) { wrap.append(el('p', '', '未取得')); return wrap; }
+  if (!data) { wrap.append(el('p', '', '集計データなし')); return wrap; }
   const tableWrap = el('div', 'table-wrap');
   const table = el('table', 'data-table');
   const thead = el('thead'); const hrow = el('tr');
@@ -457,7 +480,7 @@ function renderStats(): void {
   });
 }
 
-function categorySearch(title: string, lead: string, items: string[], placeholder: string): void {
+function categorySearch(title: string, lead: string, items: CategoryInfo[], placeholder: string): void {
   const page = el('section', '');
   page.append(el('h1', '', title), notice(), el('p', '', lead));
   const search = el('input', 'input');
@@ -468,10 +491,13 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   const draw = () => {
     list.replaceChildren();
     const q = search.value.trim();
-    for (const item of items.filter((i) => !q || i.includes(q))) {
+    for (const item of items.filter((i) => !q || i.name.includes(q) || i.summary.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '個別の事業・技術情報：未取得（公式ページで確認）'),
-        el('p', 'meta', '出典・更新日時：未確認。市民投稿は公式点検情報と区別します。'));
+      const link = el('a', 'button secondary', '出典（公式ページ）を開く');
+      link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', '', item.summary),
+        el('p', 'meta', `出典：${item.source}／${CONFIRMED}。個別施設・個別事業の最新状況は管理者の公表情報で確認してください。市民投稿は公式点検情報と区別します。`),
+        link);
       list.append(card);
     }
     if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
@@ -619,8 +645,8 @@ function renderSources(): void {
     ['港湾・漁港公式集計', `${KSJ}「港湾（C02）」「漁港（C09）」`, '非商用（再配布を除く）', '2014年度・2006年度／2026年12月20日取得', '都道府県別集計のみ'],
     ['道の駅公式集計', `${KSJ}「道の駅（P35）」`, '非商用（再配布を除く）', '2019年1月1日時点／2026年12月20日取得', '都道府県別集計のみ'],
     ['発電施設公式集計', `${KSJ}「発電施設（P03）」`, '非商用（再配布を除く）', '2013年度／2026年12月20日取得', '種別・都道府県別集計のみ（個別施設は未掲載）'],
-    ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '未取得', '未取得（浄水場・下水処理場はOpenStreetMap分を一覧掲載）'],
-    ['道路延長・橋梁点検結果等', '国土交通省・自治体の公表情報', '未確認', '未取得', '未取得（利用条件確認後に段階実装）'],
+    ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '対象期間はデータごとに異なるため個別一覧は未掲載', '非商用条件のため個別一覧は掲載せず、浄水場・下水処理場はOpenStreetMap分を一覧掲載'],
+    ['道路延長・橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
   ];
   for (const r of rows) {
     const tr = el('tr');
