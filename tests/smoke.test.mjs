@@ -27,3 +27,14 @@ test('出典と利用条件の表示がある', () => {
   assert.match(main, /ODbL/);
   assert.match(main, /国土数値情報/);
 });
+test('公式統計とトンネル実データがある', () => {
+  const stats = JSON.parse(readFileSync(new URL('../public/data/statistics.json', import.meta.url), 'utf8'));
+  assert.equal(stats.indicators.length, 20);
+  assert.equal(stats.rows.length, stats.total);
+  assert.ok(stats.total > 20000);
+  assert.match(stats.license, /PDL1\.0/);
+  const tunnels = JSON.parse(readFileSync(new URL('../public/data/osm-tunnels.json', import.meta.url), 'utf8'));
+  const meta = JSON.parse(readFileSync(new URL('../public/data/meta.json', import.meta.url), 'utf8'));
+  assert.equal(tunnels.rows.length, meta.totals.tunnels);
+  assert.ok(meta.totals.tunnels > 1000);
+});

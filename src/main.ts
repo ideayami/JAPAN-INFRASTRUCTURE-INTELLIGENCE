@@ -74,6 +74,9 @@ const DATASETS: DatasetDef[] = [
     source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
   { key: 'osm-ports', label: '港湾施設', file: 'osm-ports.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
     source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
+  { key: 'osm-tunnels', label: 'トンネル', file: 'osm-tunnels.json', prefIndex: 3, latIndex: 4, lonIndex: 5,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得',
+    note: `名称が登録されたトンネル（tunnel=yes）を名称・種別・都道府県ごとに集約しました（区間数は原データの区間数、座標は区間中心の平均）。海上トンネルなど都道府県を判定できない区間は除外しています。建設年度だけで劣化状態は判断しません。${OSM_NOTE}` },
 ];
 
 interface Meta {
@@ -123,6 +126,7 @@ app.innerHTML = `
         <a href="#/">トップ</a>
         <a href="#/data">施設データ検索</a>
         <a href="#/stats">都道府県別統計</a>
+        <a href="#/statistics">公式統計（時系列）</a>
         <a href="#/regions">地域別</a>
         <a href="#/projects">整備・更新事業</a>
         <a href="#/technologies">インフラ技術</a>
@@ -186,6 +190,7 @@ function renderHome(): void {
   const cards: Array<[string, string, string]> = [
     ['施設データ検索', '鉄道駅・空港・ダム・橋梁など実データの一覧・検索・都道府県絞り込み', '#/data'],
     ['都道府県別統計', '47都道府県の施設数・バス停数・集計表', '#/stats'],
+    ['公式統計（時系列）', '道路延長・水道普及・下水道普及など公式統計20指標の全国・都道府県別推移', '#/statistics'],
     ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
     ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
     ['インフラ技術検索', '点検・補修・長寿命化技術', '#/technologies'],
@@ -206,10 +211,12 @@ function renderHome(): void {
   loadMeta().then((meta) => {
     const t = meta.totals;
     const listTotal = (t.stations ?? 0) + (t.airports ?? 0) + (t.expressBus ?? 0) + (t.publicOffices ?? 0)
-      + (t.dams ?? 0) + (t.bridges ?? 0) + (t.lighthouses ?? 0) + (t.water ?? 0) + (t.sewage ?? 0) + (t.ports ?? 0);
+      + (t.dams ?? 0) + (t.bridges ?? 0) + (t.lighthouses ?? 0) + (t.water ?? 0) + (t.sewage ?? 0) + (t.ports ?? 0) + (t.tunnels ?? 0);
     summary.replaceChildren();
     const stats: Array<[string, string]> = [
-      [`${fmt(listTotal)}件`, '一覧掲載中の実データ（10分類）'],
+      [`${fmt(listTotal)}件`, '一覧掲載中の実データ（11分類）'],
+      [`${fmt(t.statistics)}件`, '公式統計の時系列データ（20指標）'],
+      [`${fmt(t.tunnels)}件`, '名称のあるトンネル区間'],
       [`${fmt(t.stations)}件`, '鉄道駅（路線別）'],
       [`${fmt(t.bridges)}件`, '名称のある橋梁'],
       [`${fmt(t.busStops)}か所`, 'バス停留所（都道府県別件数）'],
@@ -369,6 +376,7 @@ const STAT_COLUMNS: Array<[string, string]> = [
   ['water', '浄水場等(OSM)'],
   ['sewage', '下水・廃棄物(OSM)'],
   ['ports', '港湾施設(OSM)'],
+  ['tunnels', 'トンネル(OSM)'],
   ['damKsj', 'ダム集計(公式)'],
   ['portKsj', '港湾集計(公式)'],
   ['fishingPortKsj', '漁港集計(公式)'],
@@ -475,6 +483,96 @@ function renderStats(): void {
     );
     container.append(el('p', 'meta',
       `港湾（C02、2014年度）全国${fmt(meta.aggregates.portKsj?.total)}件／漁港（C09、2006年度）全国${fmt(meta.aggregates.fishingPortKsj?.total)}件／道の駅（P35、2019年1月1日時点）全国${fmt(meta.aggregates.roadsideKsj?.total)}件は、上の都道府県別表に集計を掲載しています。`));
+  }).catch(() => {
+    container.replaceChildren(el('p', '', '統計の読み込みに失敗しました。時間をおいて再読み込みしてください。'));
+  });
+}
+
+
+interface StatisticsData {
+  source: string; license: string; retrievedAt: string; note: string;
+  indicators: Array<{ code: string; name: string; unit: string; from: number; to: number }>;
+  rows: Array<[number, number, number, number]>; total: number;
+}
+function renderStatistics(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '公式統計（時系列）'), notice(),
+    el('p', '', '総務省統計局 統計ダッシュボードの公式指標から、道路・上下水道・インフラ財政に関する20指標を全国・都道府県別に掲載しています。値がない年・地域は掲載していません（0とは扱いません）。'));
+  const container = el('div', '');
+  container.append(el('p', '', '統計を読み込んでいます…'));
+  page.append(container);
+  root.replaceChildren(page);
+  fetch('data/statistics.json').then(async (res) => {
+    if (!res.ok) throw new Error('load failed');
+    const data = (await res.json()) as StatisticsData;
+    container.replaceChildren();
+    const banner = el('div', 'source-banner');
+    banner.append(
+      el('p', '', `出典：${data.source}（https://dashboard.e-stat.go.jp/）`),
+      el('p', '', `利用条件：${data.license}　取得日：2026年12月20日　収録：${fmt(data.total)}件`),
+      el('p', '', data.note),
+    );
+    container.append(banner);
+    const filters = el('div', 'filter-row');
+    const indSelect = el('select', 'input');
+    indSelect.setAttribute('aria-label', '指標を選択');
+    data.indicators.forEach((ind, i) => {
+      const opt = el('option', '', `${ind.name}（${ind.unit}、${ind.from}〜${ind.to}年）`);
+      opt.value = String(i); indSelect.append(opt);
+    });
+    const regionSelect = el('select', 'input');
+    regionSelect.setAttribute('aria-label', '地域を選択');
+    const nat = el('option', '', '全国'); nat.value = '0'; regionSelect.append(nat);
+    PREFECTURES.forEach((p, i) => {
+      const opt = el('option', '', p); opt.value = String(i + 1); regionSelect.append(opt);
+    });
+    filters.append(indSelect, regionSelect);
+    const tableWrap = el('div', 'table-wrap');
+    const csvBtn = el('button', 'button secondary', '表示中の指標・地域をCSVで保存');
+    csvBtn.type = 'button';
+    container.append(filters, tableWrap, csvBtn);
+    const draw = () => {
+      const idx = Number(indSelect.value); const region = Number(regionSelect.value);
+      const ind = data.indicators[idx];
+      const rows = data.rows.filter((r) => r[0] === idx && r[1] === region).sort((a, b) => b[2] - a[2]);
+      const table = el('table', 'data-table');
+      const thead = el('thead'); const hrow = el('tr');
+      hrow.append(el('th', '', '年'), el('th', 'num', `${ind?.name ?? ''}（${ind?.unit ?? ''}）`), el('th', 'num', '前年差'));
+      thead.append(hrow);
+      const tbody = el('tbody');
+      rows.forEach((r, i) => {
+        const prev = rows[i + 1];
+        const diff = prev && prev[2] === r[2] - 1 ? r[3] - prev[3] : null;
+        const tr = el('tr');
+        tr.append(el('td', '', `${r[2]}年`), el('td', 'num', r[3].toLocaleString('ja-JP')),
+          el('td', 'num', diff === null ? 'データなし' : diff.toLocaleString('ja-JP')));
+        tbody.append(tr);
+      });
+      if (!rows.length) {
+        const tr = el('tr'); const td = el('td', '', 'この地域・指標のデータはありません。');
+        td.colSpan = 3; tr.append(td); tbody.append(tr);
+      }
+      table.append(thead, tbody);
+      tableWrap.replaceChildren(table);
+    };
+    indSelect.addEventListener('change', draw);
+    regionSelect.addEventListener('change', draw);
+    csvBtn.addEventListener('click', () => {
+      const idx = Number(indSelect.value); const region = Number(regionSelect.value);
+      const ind = data.indicators[idx];
+      const regionName = region === 0 ? '全国' : (PREFECTURES[region - 1] ?? '');
+      const lines = [`# 出典：総務省統計局 統計ダッシュボード（PDL1.0）取得日2026-12-20`, `指標,地域,年,値,単位`];
+      for (const r of data.rows.filter((x) => x[0] === idx && x[1] === region).sort((a, b) => a[2] - b[2])) {
+        lines.push(`${ind?.name ?? ''},${regionName},${r[2]},${r[3]},${ind?.unit ?? ''}`);
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `infrastructure-statistics-${regionName}.csv`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    draw();
   }).catch(() => {
     container.replaceChildren(el('p', '', '統計の読み込みに失敗しました。時間をおいて再読み込みしてください。'));
   });
@@ -646,7 +744,8 @@ function renderSources(): void {
     ['道の駅公式集計', `${KSJ}「道の駅（P35）」`, '非商用（再配布を除く）', '2019年1月1日時点／2026年12月20日取得', '都道府県別集計のみ'],
     ['発電施設公式集計', `${KSJ}「発電施設（P03）」`, '非商用（再配布を除く）', '2013年度／2026年12月20日取得', '種別・都道府県別集計のみ（個別施設は未掲載）'],
     ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '対象期間はデータごとに異なるため個別一覧は未掲載', '非商用条件のため個別一覧は掲載せず、浄水場・下水処理場はOpenStreetMap分を一覧掲載'],
-    ['道路延長・橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
+    ['公式統計（時系列）20指標', '総務省統計局 統計ダッシュボード', '公共データ利用規約（第1.0版）（PDL1.0）', '指標ごとに1975〜2024年／2026年12月20日取得', '全国・都道府県別に時系列掲載（公式統計ページ）'],
+    ['橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
   ];
   for (const r of rows) {
     const tr = el('tr');
@@ -672,6 +771,7 @@ function renderAbout(): void {
 function route(): void {
   const hash = location.hash;
   if (hash.startsWith('#/data') || hash.startsWith('#/search')) renderData();
+  else if (hash.startsWith('#/statistics')) renderStatistics();
   else if (hash.startsWith('#/stats')) renderStats();
   else if (hash.startsWith('#/projects')) renderProjects();
   else if (hash.startsWith('#/technologies')) renderTechnologies();
