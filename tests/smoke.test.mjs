@@ -13,3 +13,17 @@ test('公的情報源リンクがある', () => {
 test('公開サイトにGit情報がない', () => {
   assert.doesNotMatch(main, /github/i);
 });
+test('実データJSONが存在し件数がある', () => {
+  const meta = JSON.parse(readFileSync(new URL('../public/data/meta.json', import.meta.url), 'utf8'));
+  assert.ok(meta.totals.stations > 10000);
+  assert.ok(meta.totals.bridges > 10000);
+  assert.ok(meta.totals.busStops > 200000);
+  assert.equal(meta.prefectures.length, 47);
+  const stations = JSON.parse(readFileSync(new URL('../public/data/stations.json', import.meta.url), 'utf8'));
+  assert.equal(stations.rows.length, meta.totals.stations);
+});
+test('出典と利用条件の表示がある', () => {
+  assert.match(main, /CC BY 4\.0/);
+  assert.match(main, /ODbL/);
+  assert.match(main, /国土数値情報/);
+});

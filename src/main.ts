@@ -4,18 +4,82 @@ const app = document.querySelector<HTMLDivElement>('#app');
 if (!app) throw new Error('#app が見つかりません');
 
 const PREFECTURES = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
-const CATEGORIES = ['道路','橋梁','トンネル','鉄道・交通施設','上水道','下水道','河川・治水','電力（公開情報）','通信（公開情報）','港湾','空港','公共施設','ごみ処理・清掃','防災施設'];
 const PROJECTS = ['道路整備事業','橋梁更新事業','上下水道更新事業','河川改修事業','防災・減災事業','公共施設更新事業','通信インフラ整備事業','エネルギーインフラ整備事業','港湾・空港整備事業'];
 const TECHNOLOGIES = ['橋梁点検技術','非破壊検査','遠隔点検','ドローン点検','AI画像解析','センサー技術','劣化診断技術','長寿命化技術','耐震補強技術','新しい建設材料'];
+const CATEGORIES = ['道路','橋梁','トンネル','鉄道・交通施設','上水道','下水道','河川・治水','電力（公開情報）','通信（公開情報）','港湾','空港','公共施設','ごみ処理・清掃','防災施設'];
 
-const SOURCES = [
-  { name: '国土交通省', url: 'https://www.mlit.go.jp/', note: 'インフラ整備・維持管理の公式情報' },
-  { name: '国土地理院', url: 'https://www.gsi.go.jp/', note: '地図・地理情報' },
-  { name: 'data.go.jp', url: 'https://www.data.go.jp/', note: '政府オープンデータ' },
-  { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '地域統計' },
+interface DatasetDef {
+  key: string;
+  label: string;
+  file: string;
+  prefIndex: number;
+  latIndex: number;
+  lonIndex: number;
+  source: string;
+  license: string;
+  period: string;
+  note: string;
+}
+
+const KSJ = '国土交通省 国土数値情報ダウンロードサイト';
+const OSM_SOURCE = 'OpenStreetMap contributors（Overpass API経由で取得）';
+const OSM_LICENSE = 'ODbL 1.0（出典表示・継承）';
+const OSM_NOTE = '都道府県は座標から判定しました（境界付近・海上施設は近接判定の場合があります）。名称のない施設と日本国外の施設は除外しています。運営者・建設年等が空欄のものは「未確認」と表示します。建設年度だけで劣化状態は判断しません。';
+
+const DATASETS: DatasetDef[] = [
+  { key: 'stations', label: '鉄道駅', file: 'stations.json', prefIndex: 4, latIndex: 5, lonIndex: 6,
+    source: `${KSJ}「鉄道（N02）」`, license: 'CC BY 4.0（出典表示）', period: '2025年12月31日時点／2026年12月20日取得',
+    note: '駅と路線の組み合わせごとに1件です（同名駅グループは9,046件、路線は596件）。都道府県は代表点の座標から判定しました。' },
+  { key: 'airports', label: '空港', file: 'airports.json', prefIndex: 6, latIndex: 7, lonIndex: 8,
+    source: `${KSJ}「空港（C28）」`, license: '商用可（出典・加工者表示のうえ再配布可）', period: '2021年12月31日時点／2026年12月20日取得',
+    note: '全国の公共用空港・飛行場です。運用時間などの最新情報は各空港の公式情報で確認してください。' },
+  { key: 'express-bus', label: '高速バス停留所', file: 'express-bus.json', prefIndex: 3, latIndex: 4, lonIndex: 5,
+    source: `${KSJ}「高速バス停留所（P36）」`, license: 'CC BY 4.0（出典表示）', period: '2023年度（概ね2023年11月時点）／2026年12月20日取得',
+    note: '高速バス路線で利用されている停留所です。系統数は原データに登録された系統の数です。' },
+  { key: 'public-offices', label: '市町村役場等', file: 'public-offices.json', prefIndex: 3, latIndex: 4, lonIndex: 5,
+    source: `${KSJ}「市町村役場等及び公的集会施設（P05）」`, license: 'CC BY 4.0（出典表示）', period: '2022年4月時点／2026年12月20日取得',
+    note: '本庁・支所等・行政サービス施設のみを一覧掲載しています（公民館・集会施設を含む全施設は79,532件で、件数のみ統計ページに掲載）。' },
+  { key: 'osm-dams', label: 'ダム', file: 'osm-dams.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
+  { key: 'osm-bridges', label: '橋梁', file: 'osm-bridges.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: `名称が登録された橋梁（man_made=bridge）のみです。${OSM_NOTE}` },
+  { key: 'osm-lighthouses', label: '灯台', file: 'osm-lighthouses.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: `名称が登録された灯台のみです（名称未登録の灯火は件数のみ統計に含めていません）。${OSM_NOTE}` },
+  { key: 'osm-water', label: '浄水場・給水施設', file: 'osm-water.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
+  { key: 'osm-sewage', label: '下水処理・廃棄物処理', file: 'osm-sewage.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
+  { key: 'osm-ports', label: '港湾施設', file: 'osm-ports.json', prefIndex: 2, latIndex: 3, lonIndex: 4,
+    source: OSM_SOURCE, license: OSM_LICENSE, period: '2026年12月20日取得', note: OSM_NOTE },
 ];
 
-interface Bookmark { title: string; kind: string; note: string }
+interface Meta {
+  generatedAt: string;
+  prefectures: string[];
+  totals: Record<string, number>;
+  aggregates: Record<string, { total: number; byPref?: Record<string, number>; byType?: Record<string, number>; byPurpose?: Record<string, number>; byDecade?: Record<string, number> }>;
+  prefStats: Record<string, Record<string, number>>;
+}
+
+let metaCache: Meta | null = null;
+async function loadMeta(): Promise<Meta> {
+  if (metaCache) return metaCache;
+  const res = await fetch('data/meta.json');
+  if (!res.ok) throw new Error('データの読み込みに失敗しました');
+  metaCache = (await res.json()) as Meta;
+  return metaCache;
+}
+
+const datasetCache = new Map<string, { fields: string[]; rows: unknown[][] }>();
+async function loadDataset(def: DatasetDef): Promise<{ fields: string[]; rows: unknown[][] }> {
+  const cached = datasetCache.get(def.key);
+  if (cached) return cached;
+  const res = await fetch(`data/${def.file}`);
+  if (!res.ok) throw new Error('データの読み込みに失敗しました');
+  const data = (await res.json()) as { fields: string[]; rows: unknown[][] };
+  datasetCache.set(def.key, data);
+  return data;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text = ''): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -24,16 +88,21 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text 
   return node;
 }
 
+function fmt(n: number | undefined): string {
+  return n === undefined ? '未確認' : n.toLocaleString('ja-JP');
+}
+
 app.innerHTML = `
   <header class="site-header">
     <div class="site-header-inner">
       <a class="site-logo" href="#/">JAPAN INFRASTRUCTURE INTELLIGENCE</a>
       <nav class="site-nav" aria-label="メインナビゲーション">
         <a href="#/">トップ</a>
-        <a href="#/search">インフラ検索</a>
+        <a href="#/data">施設データ検索</a>
+        <a href="#/stats">都道府県別統計</a>
+        <a href="#/regions">地域別</a>
         <a href="#/projects">整備・更新事業</a>
         <a href="#/technologies">インフラ技術</a>
-        <a href="#/regions">地域別</a>
         <a href="#/bookmarks">ブックマーク</a>
         <a href="#/ai">AIインフラ相談</a>
         <a href="#/sources">データソース</a>
@@ -44,16 +113,18 @@ app.innerHTML = `
   <main id="page-root" class="site-main"></main>
   <footer class="site-footer">
     <p>JAPAN INFRASTRUCTURE INTELLIGENCE — 全国インフラ情報・維持管理インテリジェンス</p>
-    <p>開発・運用は完全無料です。出典・更新日時を表示します。</p>
+    <p>出典：国土交通省 国土数値情報ダウンロードサイト（CC BY 4.0／商用可データ）／ © OpenStreetMap contributors（ODbL）</p>
+    <p>開発・運用は完全無料です。出典・取得日・対象期間・利用条件を表示します。</p>
   </footer>`;
 const rootElement = app.querySelector<HTMLElement>('#page-root');
 if (!rootElement) throw new Error('#page-root が見つかりません');
 const root: HTMLElement = rootElement;
 
 function notice(): HTMLElement {
-  return el('p', 'lead', '重要インフラの非公開設備情報・脆弱性情報は収集・公開しません。建設年度だけで劣化状態を判断せず、点検結果や管理者の公表情報と区別して表示します。');
+  return el('p', 'lead', '重要インフラの非公開設備情報・脆弱性情報は収集・公開しません。建設年度だけで劣化状態を判断せず、点検結果や管理者の公表情報と区別して表示します。AI単独で施設の安全性は判定しません。');
 }
 
+interface Bookmark { title: string; kind: string; note: string }
 function loadBookmarks(): Bookmark[] {
   try {
     const parsed = JSON.parse(localStorage.getItem('japan-infrastructure-intelligence:bookmarks') ?? '[]') as Bookmark[];
@@ -61,13 +132,22 @@ function loadBookmarks(): Bookmark[] {
   } catch { return []; }
 }
 
+const SOURCES = [
+  { name: '国土交通省', url: 'https://www.mlit.go.jp/', note: 'インフラ整備・維持管理の公式情報' },
+  { name: '国土数値情報ダウンロードサイト', url: 'https://nlftp.mlit.go.jp/ksj/', note: '鉄道・空港・バス停・役場等の公式データ（利用条件はデータごとに表示）' },
+  { name: '国土地理院', url: 'https://www.gsi.go.jp/', note: '地図・地理情報' },
+  { name: 'data.go.jp', url: 'https://www.data.go.jp/', note: '政府オープンデータ' },
+  { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '地域統計' },
+  { name: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright', note: 'ダム・橋梁・灯台・浄水場等の公開地図データ（ODbL）' },
+];
+
 function sourceCards(): HTMLElement {
   const grid = el('div', 'card-grid');
   for (const source of SOURCES) {
     const card = el('article', 'card');
     const link = el('a', 'button secondary', '公式ページを開く');
     link.href = source.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
-    card.append(el('h3', '', source.name), el('p', '', source.note), el('p', 'meta', '取得状況：公式ページへのリンク（自動取得は利用条件確認後に段階実装）'), link);
+    card.append(el('h3', '', source.name), el('p', '', source.note), link);
     grid.append(card);
   }
   return grid;
@@ -76,15 +156,19 @@ function sourceCards(): HTMLElement {
 function renderHome(): void {
   const page = el('section', '');
   page.append(el('h1', '', '全国の社会インフラを、可視化する'), notice());
+  const summary = el('div', 'card-grid');
+  summary.append(el('p', '', '実データを読み込んでいます…'));
+  page.append(summary);
   const grid = el('div', 'card-grid');
   const cards: Array<[string, string, string]> = [
-    ['インフラ検索', '道路・橋梁・上下水道などの種別検索', '#/search'],
-    ['整備・更新事業検索', '更新計画・整備事業の検索', '#/projects'],
+    ['施設データ検索', '鉄道駅・空港・ダム・橋梁など実データの一覧・検索・都道府県絞り込み', '#/data'],
+    ['都道府県別統計', '47都道府県の施設数・バス停数・集計表', '#/stats'],
+    ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
+    ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
     ['インフラ技術検索', '点検・補修・長寿命化技術', '#/technologies'],
-    ['地域別インフラ情報', '47都道府県のインフラ情報', '#/regions'],
     ['ブックマーク', '施設・事業を保存（このブラウザ内）', '#/bookmarks'],
     ['AIインフラ相談', '老朽化・維持管理の分析補助', '#/ai'],
-    ['データソース', '公的情報源と利用条件', '#/sources'],
+    ['データソース', '出典・利用条件・取得日', '#/sources'],
     ['運用方針', '情報分類と無料運用', '#/about'],
   ];
   for (const [title, text, href] of cards) {
@@ -96,6 +180,281 @@ function renderHome(): void {
   }
   page.append(grid);
   root.replaceChildren(page);
+  loadMeta().then((meta) => {
+    const t = meta.totals;
+    const listTotal = (t.stations ?? 0) + (t.airports ?? 0) + (t.expressBus ?? 0) + (t.publicOffices ?? 0)
+      + (t.dams ?? 0) + (t.bridges ?? 0) + (t.lighthouses ?? 0) + (t.water ?? 0) + (t.sewage ?? 0) + (t.ports ?? 0);
+    summary.replaceChildren();
+    const stats: Array<[string, string]> = [
+      [`${fmt(listTotal)}件`, '一覧掲載中の実データ（10分類）'],
+      [`${fmt(t.stations)}件`, '鉄道駅（路線別）'],
+      [`${fmt(t.bridges)}件`, '名称のある橋梁'],
+      [`${fmt(t.busStops)}か所`, 'バス停留所（都道府県別件数）'],
+      [`${fmt(meta.aggregates.damKsj?.total)}件`, 'ダム公式集計（国土数値情報）'],
+      [`${fmt(t.airports)}件`, '空港・飛行場'],
+    ];
+    for (const [value, label] of stats) {
+      const card = el('article', 'card stat-card');
+      card.append(el('p', 'stat-value', value), el('p', 'stat-label', label));
+      summary.append(card);
+    }
+  }).catch(() => {
+    summary.replaceChildren(el('p', '', '実データの読み込みに失敗しました。時間をおいて再読み込みしてください。'));
+  });
+}
+
+function parseHashParams(): URLSearchParams {
+  const hash = location.hash;
+  const q = hash.indexOf('?');
+  return new URLSearchParams(q >= 0 ? hash.slice(q + 1) : '');
+}
+
+function renderData(): void {
+  const params = parseHashParams();
+  let current: DatasetDef = DATASETS.find((d) => d.key === params.get('cat')) ?? (DATASETS[0] as DatasetDef);
+  let prefFilter = Number(params.get('pref') ?? '0') || 0;
+  let query = '';
+  let pageNo = 0;
+  const PAGE_SIZE = 100;
+
+  const page = el('section', '');
+  page.append(el('h1', '', '施設データ検索（実データ）'), notice(),
+    el('p', '', '公式・公開データから取得した施設一覧です。分類を選び、名称・運営者・路線名などで検索し、都道府県で絞り込めます。未確認の項目は「未確認」と表示し、数値は推測しません。'));
+
+  const tabs = el('div', 'cat-tabs');
+  const banner = el('div', 'source-banner');
+  const filters = el('div', 'filter-row');
+  const search = el('input', 'input');
+  search.placeholder = '名称・運営者・路線名などで検索';
+  search.setAttribute('aria-label', '施設を検索');
+  const prefSelect = el('select', 'input');
+  prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
+  const allOpt = el('option', '', 'すべての都道府県'); allOpt.value = '0'; prefSelect.append(allOpt);
+  PREFECTURES.forEach((p, i) => {
+    const opt = el('option', '', p); opt.value = String(i + 1); prefSelect.append(opt);
+  });
+  prefSelect.value = String(prefFilter);
+  filters.append(search, prefSelect);
+  const resultInfo = el('p', 'meta');
+  const tableWrap = el('div', 'table-wrap');
+  const pager = el('div', 'pager');
+  page.append(tabs, banner, filters, resultInfo, tableWrap, pager);
+  root.replaceChildren(page);
+
+  let rows: unknown[][] = [];
+  let fields: string[] = [];
+
+  const drawTabs = () => {
+    tabs.replaceChildren();
+    for (const def of DATASETS) {
+      const btn = el('button', def.key === current.key ? 'active' : '', def.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => { current = def; pageNo = 0; void load(); });
+      tabs.append(btn);
+    }
+  };
+
+  const drawTable = () => {
+    const q = query.trim();
+    const filtered = rows.filter((r) => {
+      if (prefFilter && Number(r[current.prefIndex]) !== prefFilter) return false;
+      if (!q) return true;
+      return r.some((v, i) => i !== current.latIndex && i !== current.lonIndex && String(v ?? '').includes(q));
+    });
+    const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+    if (pageNo >= pages) pageNo = pages - 1;
+    resultInfo.textContent = `${current.label}：全${fmt(rows.length)}件中 ${fmt(filtered.length)}件が該当（${pageNo + 1}／${pages}ページ）`;
+    const table = el('table', 'data-table');
+    const thead = el('thead'); const hrow = el('tr');
+    fields.forEach((f, i) => {
+      if (i === current.latIndex || i === current.lonIndex) return;
+      hrow.append(el('th', '', i === current.prefIndex ? '都道府県' : f));
+    });
+    hrow.append(el('th', '', '地図'));
+    thead.append(hrow);
+    const tbody = el('tbody');
+    for (const r of filtered.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE)) {
+      const tr = el('tr');
+      r.forEach((v, i) => {
+        if (i === current.latIndex || i === current.lonIndex) return;
+        let text: string;
+        if (i === current.prefIndex) text = PREFECTURES[Number(v) - 1] ?? '未確認';
+        else text = v === '' || v === null || v === undefined ? '未確認' : String(v);
+        tr.append(el('td', '', text));
+      });
+      const td = el('td');
+      const lat = r[current.latIndex]; const lon = r[current.lonIndex];
+      if (typeof lat === 'number' && typeof lon === 'number') {
+        const link = el('a', '', '地図で見る');
+        link.href = `https://www.openstreetmap.org/?mlat=${lat}&mlon=${lon}#map=15/${lat}/${lon}`;
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+        td.append(link);
+      } else {
+        td.textContent = '未確認';
+      }
+      tr.append(td);
+      tbody.append(tr);
+    }
+    if (!filtered.length) {
+      const tr = el('tr'); const td = el('td', '', '該当する施設がありません。');
+      td.colSpan = fields.length; tr.append(td); tbody.append(tr);
+    }
+    table.append(thead, tbody);
+    tableWrap.replaceChildren(table);
+    pager.replaceChildren();
+    const prev = el('button', 'button secondary', '前の100件'); prev.type = 'button';
+    prev.disabled = pageNo === 0;
+    prev.addEventListener('click', () => { pageNo -= 1; drawTable(); });
+    const next = el('button', 'button secondary', '次の100件'); next.type = 'button';
+    next.disabled = pageNo >= pages - 1;
+    next.addEventListener('click', () => { pageNo += 1; drawTable(); });
+    pager.append(prev, el('span', 'meta', `${pageNo + 1}／${pages}ページ`), next);
+  };
+
+  const load = async () => {
+    drawTabs();
+    banner.replaceChildren(
+      el('p', '', `出典：${current.source}`),
+      el('p', '', `利用条件：${current.license}　対象期間・取得日：${current.period}`),
+      el('p', '', current.note),
+    );
+    resultInfo.textContent = 'データを読み込んでいます…';
+    tableWrap.replaceChildren();
+    try {
+      const data = await loadDataset(current);
+      fields = data.fields; rows = data.rows;
+      drawTable();
+    } catch {
+      resultInfo.textContent = 'データの読み込みに失敗しました。時間をおいて再読み込みしてください。';
+    }
+  };
+
+  search.addEventListener('input', () => { query = search.value; pageNo = 0; drawTable(); });
+  prefSelect.addEventListener('change', () => { prefFilter = Number(prefSelect.value); pageNo = 0; drawTable(); });
+  void load();
+}
+
+const STAT_COLUMNS: Array<[string, string]> = [
+  ['stations', '鉄道駅'],
+  ['airports', '空港'],
+  ['expressBus', '高速バス停'],
+  ['busStops', 'バス停留所'],
+  ['publicOffices', '市町村役場等'],
+  ['dams', 'ダム(OSM)'],
+  ['bridges', '橋梁(OSM)'],
+  ['lighthouses', '灯台(OSM)'],
+  ['water', '浄水場等(OSM)'],
+  ['sewage', '下水・廃棄物(OSM)'],
+  ['ports', '港湾施設(OSM)'],
+  ['damKsj', 'ダム集計(公式)'],
+  ['portKsj', '港湾集計(公式)'],
+  ['fishingPortKsj', '漁港集計(公式)'],
+  ['roadsideKsj', '道の駅集計(公式)'],
+  ['powerKsj', '発電施設集計(公式)'],
+];
+
+function aggregateTable(title: string, data: Record<string, number> | undefined, unit: string): HTMLElement {
+  const wrap = el('div', '');
+  wrap.append(el('h3', '', title));
+  if (!data) { wrap.append(el('p', '', '未取得')); return wrap; }
+  const tableWrap = el('div', 'table-wrap');
+  const table = el('table', 'data-table');
+  const thead = el('thead'); const hrow = el('tr');
+  hrow.append(el('th', '', '区分'), el('th', 'num', `件数（${unit}）`));
+  thead.append(hrow);
+  const tbody = el('tbody');
+  for (const [k, v] of Object.entries(data)) {
+    const tr = el('tr');
+    tr.append(el('td', '', k), el('td', 'num', fmt(v)));
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  tableWrap.append(table);
+  wrap.append(tableWrap);
+  return wrap;
+}
+
+function renderStats(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '都道府県別インフラ統計'), notice(),
+    el('p', '', '一覧掲載データと公式集計から算出した都道府県別の件数です。算出方法：各データセットの都道府県（行政区域コード、または代表点座標からの判定）ごとに数えました。'));
+  const container = el('div', '');
+  container.append(el('p', '', '統計を読み込んでいます…'));
+  page.append(container);
+  root.replaceChildren(page);
+  loadMeta().then((meta) => {
+    container.replaceChildren();
+    const banner = el('div', 'source-banner');
+    banner.append(
+      el('p', '', `出典：${KSJ}（鉄道・高速バス停留所・市町村役場等・バス停留所はCC BY 4.0、空港は商用可）／ © OpenStreetMap contributors（ODbL）`),
+      el('p', '', 'ダム・港湾・漁港・道の駅・発電施設の公式データ（国土数値情報）は利用条件が「非商用（複製物の再配布を除く）」のため、個別一覧は掲載せず、空間演算による集計件数のみを掲載しています。個別情報は公式ページで確認してください。'),
+      el('p', '', `取得日：2026年12月20日　バス停留所は全${fmt(meta.totals.busStops)}か所のため都道府県別件数のみ掲載しています。`),
+    );
+    container.append(banner);
+
+    let sortKey = 'stations';
+    const sortRow = el('div', 'filter-row');
+    const sortSelect = el('select', 'input');
+    sortSelect.setAttribute('aria-label', '並び替え');
+    for (const [key, label] of STAT_COLUMNS) {
+      const opt = el('option', '', `${label}の多い順`); opt.value = key; sortSelect.append(opt);
+    }
+    sortRow.append(sortSelect);
+    const tableWrap = el('div', 'table-wrap');
+    container.append(el('h2', '', '都道府県別 件数表'), sortRow, tableWrap);
+
+    const draw = () => {
+      const table = el('table', 'data-table');
+      const thead = el('thead'); const hrow = el('tr');
+      hrow.append(el('th', '', '都道府県'));
+      for (const [, label] of STAT_COLUMNS) hrow.append(el('th', 'num', label));
+      thead.append(hrow);
+      const tbody = el('tbody');
+      const order = PREFECTURES.map((p, i) => ({ p, code: i + 1 }))
+        .sort((a, b) => (meta.prefStats[String(b.code)]?.[sortKey] ?? 0) - (meta.prefStats[String(a.code)]?.[sortKey] ?? 0));
+      for (const { p, code } of order) {
+        const tr = el('tr');
+        const td = el('td');
+        const link = el('a', '', p);
+        link.href = `#/data?cat=stations&pref=${code}`;
+        td.append(link);
+        tr.append(td);
+        for (const [key] of STAT_COLUMNS) {
+          tr.append(el('td', 'num', fmt(meta.prefStats[String(code)]?.[key] ?? 0)));
+        }
+        tbody.append(tr);
+      }
+      const totalRow = el('tr');
+      totalRow.append(el('td', '', '全国計'));
+      for (const [key] of STAT_COLUMNS) {
+        const sum = PREFECTURES.reduce((acc, _p, i) => acc + (meta.prefStats[String(i + 1)]?.[key] ?? 0), 0);
+        totalRow.append(el('td', 'num', fmt(sum)));
+      }
+      tbody.append(totalRow);
+      table.append(thead, tbody);
+      tableWrap.replaceChildren(table);
+    };
+    sortSelect.addEventListener('change', () => { sortKey = sortSelect.value; draw(); });
+    draw();
+
+    container.append(el('h2', '', '公式集計の内訳（集計のみ掲載）'));
+    const dam = meta.aggregates.damKsj;
+    container.append(
+      el('p', '', `ダム（国土数値情報 W01、2014年4月1日時点）：全国${fmt(dam?.total)}件。竣工年は建設年度であり、劣化状態を示すものではありません。点検・維持管理の状況は管理者の公表情報で確認してください。`),
+      aggregateTable('ダム 形式別', dam?.byType, '件'),
+      aggregateTable('ダム 目的別（複数目的のダムは重複して数えています）', dam?.byPurpose, '件'),
+      aggregateTable('ダム 竣工年代別', dam?.byDecade, '件'),
+    );
+    const power = meta.aggregates.powerKsj;
+    container.append(
+      el('p', '', `発電施設（国土数値情報 P03、2013年度）：全国${fmt(power?.total)}件。個別施設の情報は掲載せず、種別集計のみ掲載しています。`),
+      aggregateTable('発電施設 種別別', power?.byType, '件'),
+    );
+    container.append(el('p', 'meta',
+      `港湾（C02、2014年度）全国${fmt(meta.aggregates.portKsj?.total)}件／漁港（C09、2006年度）全国${fmt(meta.aggregates.fishingPortKsj?.total)}件／道の駅（P35、2019年1月1日時点）全国${fmt(meta.aggregates.roadsideKsj?.total)}件は、上の都道府県別表に集計を掲載しています。`));
+  }).catch(() => {
+    container.replaceChildren(el('p', '', '統計の読み込みに失敗しました。時間をおいて再読み込みしてください。'));
+  });
 }
 
 function categorySearch(title: string, lead: string, items: string[], placeholder: string): void {
@@ -111,7 +470,7 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
     const q = search.value.trim();
     for (const item of items.filter((i) => !q || i.includes(q))) {
       const card = el('article', 'card');
-      card.append(el('h3', '', item), el('p', '', '施設・点検・更新情報：未取得（公式ページで確認）'),
+      card.append(el('h3', '', item), el('p', '', '個別の事業・技術情報：未取得（公式ページで確認）'),
         el('p', 'meta', '出典・更新日時：未確認。市民投稿は公式点検情報と区別します。'));
       list.append(card);
     }
@@ -126,10 +485,6 @@ function categorySearch(title: string, lead: string, items: string[], placeholde
   root.replaceChildren(page);
 }
 
-function renderSearch(): void {
-  categorySearch('全国インフラ検索', '公的データの自動取得は利用条件確認後に段階実装します。実際の劣化度を確認できない場合、老朽化リスクを確定的に表示しません。', CATEGORIES, 'インフラ種別で検索（例：橋梁）');
-}
-
 function renderProjects(): void {
   categorySearch('インフラ整備・更新事業検索', '更新計画の公表日と事業進捗は公式情報で確認してください。シミュレーション結果は前提条件と推計方法を表示します。', PROJECTS, '事業の種類で検索（例：橋梁）');
 }
@@ -141,24 +496,37 @@ function renderTechnologies(): void {
 function renderRegions(): void {
   const page = el('section', '');
   page.append(el('h1', '', '地域別インフラ情報'), notice(),
-    el('p', '', '地域別の比較は公表統計に基づいて行い、算出方法と更新日を公開します。'));
+    el('p', '', '都道府県ごとの実データ件数です。カードからその都道府県の鉄道駅一覧へ進めます。詳しい比較は都道府県別統計ページで確認できます。'));
   const search = el('input', 'input');
   search.placeholder = '都道府県名で検索';
   search.setAttribute('aria-label', '都道府県名で検索');
   const list = el('div', 'card-grid');
-  const draw = () => {
-    list.replaceChildren();
-    for (const pref of PREFECTURES.filter((p) => p.includes(search.value.trim()))) {
-      const card = el('article', 'card');
-      card.append(el('h3', '', pref), el('p', '', '道路・橋梁・上下水道・公共施設情報：未取得（公式ページで確認）'));
-      list.append(card);
-    }
-    if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
-  };
-  search.addEventListener('input', draw);
-  draw();
+  list.append(el('p', '', 'データを読み込んでいます…'));
   page.append(search, list);
   root.replaceChildren(page);
+  loadMeta().then((meta) => {
+    const draw = () => {
+      list.replaceChildren();
+      const q = search.value.trim();
+      PREFECTURES.forEach((pref, i) => {
+        if (q && !pref.includes(q)) return;
+        const s = meta.prefStats[String(i + 1)] ?? {};
+        const card = el('article', 'card');
+        const link = el('a', 'button secondary', 'この都道府県の施設を見る');
+        link.href = `#/data?cat=stations&pref=${i + 1}`;
+        card.append(el('h3', '', pref),
+          el('p', '', `鉄道駅 ${fmt(s.stations ?? 0)}件／橋梁 ${fmt(s.bridges ?? 0)}件／ダム(OSM) ${fmt(s.dams ?? 0)}件`),
+          el('p', '', `バス停留所 ${fmt(s.busStops ?? 0)}か所／市町村役場等 ${fmt(s.publicOffices ?? 0)}件／空港 ${fmt(s.airports ?? 0)}件`),
+          link);
+        list.append(card);
+      });
+      if (!list.children.length) list.append(el('p', '', '該当する都道府県がありません。'));
+    };
+    search.addEventListener('input', draw);
+    draw();
+  }).catch(() => {
+    list.replaceChildren(el('p', '', 'データの読み込みに失敗しました。'));
+  });
 }
 
 function renderBookmarks(): void {
@@ -237,8 +605,31 @@ function renderAi(): void {
 function renderSources(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'データソース・更新状況'), notice(),
-    el('p', '', '国土交通省、国土数値情報、国土地理院、自治体の公開情報などを優先して調査します。公開されていることと自由に再配布できることは同じではないため、利用規約とライセンスを確認します。'),
-    sourceCards());
+    el('p', '', '利用条件を確認できた公式・公開データのみを取り込んでいます。利用条件が「非商用（複製物の再配布を除く）」のデータは個別一覧を掲載せず、集計件数のみを掲載しています。未取得の分野はそのまま「未取得」と表示します。'));
+  const tableWrap = el('div', 'table-wrap');
+  const table = el('table', 'data-table');
+  const thead = el('thead'); const hrow = el('tr');
+  for (const h of ['データ', '出典', '利用条件', '対象期間・取得日', '掲載方法']) hrow.append(el('th', '', h));
+  thead.append(hrow);
+  const tbody = el('tbody');
+  const rows: string[][] = [
+    ...DATASETS.map((d) => [d.label, d.source, d.license, d.period, '一覧掲載（検索・絞り込み可）']),
+    ['バス停留所', `${KSJ}「バス停留所（P11）」`, 'CC BY 4.0（出典表示）', '2022年度（概ね2022年8月時点）／2026年12月20日取得', '都道府県別件数のみ（全278,515か所）'],
+    ['ダム公式集計', `${KSJ}「ダム（W01）」`, '非商用（再配布を除く）', '2014年4月1日時点／2026年12月20日取得', '集計のみ（形式・目的・竣工年代・都道府県別）'],
+    ['港湾・漁港公式集計', `${KSJ}「港湾（C02）」「漁港（C09）」`, '非商用（再配布を除く）', '2014年度・2006年度／2026年12月20日取得', '都道府県別集計のみ'],
+    ['道の駅公式集計', `${KSJ}「道の駅（P35）」`, '非商用（再配布を除く）', '2019年1月1日時点／2026年12月20日取得', '都道府県別集計のみ'],
+    ['発電施設公式集計', `${KSJ}「発電施設（P03）」`, '非商用（再配布を除く）', '2013年度／2026年12月20日取得', '種別・都道府県別集計のみ（個別施設は未掲載）'],
+    ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '未取得', '未取得（浄水場・下水処理場はOpenStreetMap分を一覧掲載）'],
+    ['道路延長・橋梁点検結果等', '国土交通省・自治体の公表情報', '未確認', '未取得', '未取得（利用条件確認後に段階実装）'],
+  ];
+  for (const r of rows) {
+    const tr = el('tr');
+    for (const v of r) tr.append(el('td', '', v));
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  tableWrap.append(table);
+  page.append(tableWrap, sourceCards());
   root.replaceChildren(page);
 }
 
@@ -246,14 +637,16 @@ function renderAbout(): void {
   const page = el('section', '');
   page.append(el('h1', '', '運用方針'),
     el('p', 'lead', '開発・運用は完全無料です。有料API・従量課金・自動アップグレード・自動チャージは禁止し、無料枠を超えた場合は処理を停止します。'),
-    el('p', '', '情報はPUBLIC／RESTRICTED／CONFIDENTIAL／PROHIBITEDで管理し、重要インフラの非公開情報は原則収集しません。'),
+    el('p', '', '情報はPUBLIC／RESTRICTED／CONFIDENTIAL／PROHIBITEDで管理し、重要インフラの非公開情報・脆弱性情報は原則収集しません。'),
+    el('p', '', '建設年度と劣化状態は区別して表示し、AI単独で施設の安全性を判定しません。確認できない項目は推測せず「未確認」「未取得」と表示します。'),
     el('p', '', '市民投稿は公式点検情報と区別し、緊急通報や正式な修繕依頼の代替にしません。'));
   root.replaceChildren(page);
 }
 
 function route(): void {
   const hash = location.hash;
-  if (hash.startsWith('#/search')) renderSearch();
+  if (hash.startsWith('#/data') || hash.startsWith('#/search')) renderData();
+  else if (hash.startsWith('#/stats')) renderStats();
   else if (hash.startsWith('#/projects')) renderProjects();
   else if (hash.startsWith('#/technologies')) renderTechnologies();
   else if (hash.startsWith('#/regions')) renderRegions();
