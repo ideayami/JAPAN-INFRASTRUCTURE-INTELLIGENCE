@@ -29,9 +29,10 @@ test('出典と利用条件の表示がある', () => {
 });
 test('公式統計とトンネル実データがある', () => {
   const stats = JSON.parse(readFileSync(new URL('../public/data/statistics.json', import.meta.url), 'utf8'));
-  assert.equal(stats.indicators.length, 20);
+  assert.equal(stats.indicators.length, 31);
   assert.equal(stats.rows.length, stats.total);
-  assert.ok(stats.total > 20000);
+  assert.ok(stats.total > 46000);
+  assert.equal(stats.retrievedAt, '2026-12-21');
   assert.match(stats.license, /PDL1\.0/);
   const tunnels = JSON.parse(readFileSync(new URL('../public/data/osm-tunnels.json', import.meta.url), 'utf8'));
   const meta = JSON.parse(readFileSync(new URL('../public/data/meta.json', import.meta.url), 'utf8'));
@@ -45,4 +46,10 @@ test('地域比較と老朽化統計とCSV・ブックマーク保存がある',
   assert.match(main, /劣化状態ではありません/);
   assert.match(main, /絞り込み結果をCSVで保存/);
   assert.match(main, /施設データ検索から保存/);
+});
+
+test('公式統計31指標と要約表示がある', () => {
+  assert.match(main, /31指標/);
+  assert.match(main, /前年比/);
+  assert.match(main, /全国比/);
 });

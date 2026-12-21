@@ -191,7 +191,7 @@ function renderHome(): void {
   const cards: Array<[string, string, string]> = [
     ['施設データ検索', '鉄道駅・空港・ダム・橋梁など実データの一覧・検索・都道府県絞り込み', '#/data'],
     ['都道府県別統計', '47都道府県の施設数・バス停数・集計表', '#/stats'],
-    ['公式統計（時系列）', '道路延長・水道普及・下水道普及など公式統計20指標の全国・都道府県別推移', '#/statistics'],
+    ['公式統計（時系列）', '道路延長・水道普及・下水道普及など公式統計31指標の全国・都道府県別推移', '#/statistics'],
     ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
     ['地域比較', '最大3都道府県の施設数を全国比とあわせて比較', '#/compare'],
     ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
@@ -217,7 +217,7 @@ function renderHome(): void {
     summary.replaceChildren();
     const stats: Array<[string, string]> = [
       [`${fmt(listTotal)}件`, '一覧掲載中の実データ（11分類）'],
-      [`${fmt(t.statistics)}件`, '公式統計の時系列データ（20指標）'],
+      [`${fmt(t.statistics)}件`, '公式統計の時系列データ（31指標）'],
       [`${fmt(t.tunnels)}件`, '名称のあるトンネル区間'],
       [`${fmt(t.stations)}件`, '鉄道駅（路線別）'],
       [`${fmt(t.bridges)}件`, '名称のある橋梁'],
@@ -497,6 +497,7 @@ function renderStats(): void {
       const opt = el('option', '', `${label}の多い順`); opt.value = key; sortSelect.append(opt);
     }
     sortRow.append(sortSelect);
+    const summary = el('div', 'source-banner');
     const tableWrap = el('div', 'table-wrap');
     container.append(el('h2', '', '都道府県別 件数表'), sortRow, tableWrap);
 
@@ -564,7 +565,7 @@ interface StatisticsData {
 function renderStatistics(): void {
   const page = el('section', '');
   page.append(el('h1', '', '公式統計（時系列）'), notice(),
-    el('p', '', '総務省統計局 統計ダッシュボードの公式指標から、道路・上下水道・インフラ財政に関する20指標を全国・都道府県別に掲載しています。値がない年・地域は掲載していません（0とは扱いません）。'));
+    el('p', '', '総務省統計局 統計ダッシュボードの公式指標から、道路（種別・舗装種別含む）・上下水道・インフラ財政に関する31指標を全国・都道府県別に掲載しています。値がない年・地域は掲載していません（0とは扱いません）。'));
   const container = el('div', '');
   container.append(el('p', '', '統計を読み込んでいます…'));
   page.append(container);
@@ -576,7 +577,7 @@ function renderStatistics(): void {
     const banner = el('div', 'source-banner');
     banner.append(
       el('p', '', `出典：${data.source}（https://dashboard.e-stat.go.jp/）`),
-      el('p', '', `利用条件：${data.license}　取得日：2026年12月20日　収録：${fmt(data.total)}件`),
+      el('p', '', `利用条件：${data.license}　取得日：2026年12月21日　収録：${fmt(data.total)}件`),
       el('p', '', data.note),
     );
     container.append(banner);
@@ -594,14 +595,25 @@ function renderStatistics(): void {
       const opt = el('option', '', p); opt.value = String(i + 1); regionSelect.append(opt);
     });
     filters.append(indSelect, regionSelect);
+    const summary = el('div', 'source-banner');
     const tableWrap = el('div', 'table-wrap');
     const csvBtn = el('button', 'button secondary', '表示中の指標・地域をCSVで保存');
     csvBtn.type = 'button';
-    container.append(filters, tableWrap, csvBtn);
+    container.append(filters, summary, tableWrap, csvBtn);
     const draw = () => {
       const idx = Number(indSelect.value); const region = Number(regionSelect.value);
       const ind = data.indicators[idx];
       const rows = data.rows.filter((r) => r[0] === idx && r[1] === region).sort((a, b) => b[2] - a[2]);
+      const latest = rows[0];
+      const prevYear = latest ? rows.find((r) => r[2] === latest[2] - 1) : undefined;
+      const nationalLatest = latest && region !== 0
+        ? data.rows.find((r) => r[0] === idx && r[1] === 0 && r[2] === latest[2]) : undefined;
+      const regionName = region === 0 ? '全国' : (PREFECTURES[region - 1] ?? '');
+      summary.replaceChildren(el('p', '', latest
+        ? `${regionName}・${ind?.name ?? ''}：最新 ${latest[2]}年 ${latest[3].toLocaleString('ja-JP')}${ind?.unit ?? ''}` +
+          (prevYear ? `／前年比 ${prevYear[3] !== 0 ? ((latest[3] / prevYear[3] - 1) * 100).toFixed(1) : '算出不可'}%` : '／前年比 データなし') +
+          (nationalLatest && nationalLatest[3] !== 0 ? `／全国比 ${((latest[3] / nationalLatest[3]) * 100).toFixed(1)}%` : '')
+        : `${regionName}・${ind?.name ?? ''}：データなし`));
       const table = el('table', 'data-table');
       const thead = el('thead'); const hrow = el('tr');
       hrow.append(el('th', '', '年'), el('th', 'num', `${ind?.name ?? ''}（${ind?.unit ?? ''}）`), el('th', 'num', '前年差'));
@@ -628,7 +640,7 @@ function renderStatistics(): void {
       const idx = Number(indSelect.value); const region = Number(regionSelect.value);
       const ind = data.indicators[idx];
       const regionName = region === 0 ? '全国' : (PREFECTURES[region - 1] ?? '');
-      const lines = [`# 出典：総務省統計局 統計ダッシュボード（PDL1.0）取得日2026-12-20`, `指標,地域,年,値,単位`];
+      const lines = [`# 出典：総務省統計局 統計ダッシュボード（PDL1.0）取得日2026-12-21`, `指標,地域,年,値,単位`];
       for (const r of data.rows.filter((x) => x[0] === idx && x[1] === region).sort((a, b) => a[2] - b[2])) {
         lines.push(`${ind?.name ?? ''},${regionName},${r[2]},${r[3]},${ind?.unit ?? ''}`);
       }
@@ -747,6 +759,7 @@ function renderCompare(): void {
       selects.push(select);
       filterRow.append(select);
     });
+    const summary = el('div', 'source-banner');
     const tableWrap = el('div', 'table-wrap');
     const csvBtn = el('button', 'button secondary', '比較表をCSVで保存');
     csvBtn.type = 'button';
@@ -893,7 +906,7 @@ function renderSources(): void {
     ['道の駅公式集計', `${KSJ}「道の駅（P35）」`, '非商用（再配布を除く）', '2019年1月1日時点／2026年12月20日取得', '都道府県別集計のみ'],
     ['発電施設公式集計', `${KSJ}「発電施設（P03）」`, '非商用（再配布を除く）', '2013年度／2026年12月20日取得', '種別・都道府県別集計のみ（個別施設は未掲載）'],
     ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '対象期間はデータごとに異なるため個別一覧は未掲載', '非商用条件のため個別一覧は掲載せず、浄水場・下水処理場はOpenStreetMap分を一覧掲載'],
-    ['公式統計（時系列）20指標', '総務省統計局 統計ダッシュボード', '公共データ利用規約（第1.0版）（PDL1.0）', '指標ごとに1975〜2024年／2026年12月20日取得', '全国・都道府県別に時系列掲載（公式統計ページ）'],
+    ['公式統計（時系列）31指標', '総務省統計局 統計ダッシュボード', '公共データ利用規約（第1.0版）（PDL1.0）', '指標ごとに1975〜2024年／2026年12月21日取得', '全国・都道府県別に時系列掲載（公式統計ページ）'],
     ['橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
   ];
   for (const r of rows) {
