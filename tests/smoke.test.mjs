@@ -38,3 +38,11 @@ test('公式統計とトンネル実データがある', () => {
   assert.equal(tunnels.rows.length, meta.totals.tunnels);
   assert.ok(meta.totals.tunnels > 1000);
 });
+test('地域比較と老朽化統計とCSV・ブックマーク保存がある', () => {
+  assert.match(main, /renderCompare/);
+  assert.match(main, /全国比/);
+  assert.match(main, /damDecadeChart/);
+  assert.match(main, /劣化状態ではありません/);
+  assert.match(main, /絞り込み結果をCSVで保存/);
+  assert.match(main, /施設データ検索から保存/);
+});

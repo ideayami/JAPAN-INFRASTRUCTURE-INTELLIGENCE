@@ -128,6 +128,7 @@ app.innerHTML = `
         <a href="#/stats">都道府県別統計</a>
         <a href="#/statistics">公式統計（時系列）</a>
         <a href="#/regions">地域別</a>
+        <a href="#/compare">地域比較</a>
         <a href="#/projects">整備・更新事業</a>
         <a href="#/technologies">インフラ技術</a>
         <a href="#/bookmarks">ブックマーク</a>
@@ -192,6 +193,7 @@ function renderHome(): void {
     ['都道府県別統計', '47都道府県の施設数・バス停数・集計表', '#/stats'],
     ['公式統計（時系列）', '道路延長・水道普及・下水道普及など公式統計20指標の全国・都道府県別推移', '#/statistics'],
     ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
+    ['地域比較', '最大3都道府県の施設数を全国比とあわせて比較', '#/compare'],
     ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
     ['インフラ技術検索', '点検・補修・長寿命化技術', '#/technologies'],
     ['ブックマーク', '施設・事業を保存（このブラウザ内）', '#/bookmarks'],
@@ -268,11 +270,14 @@ function renderData(): void {
   const resultInfo = el('p', 'meta');
   const tableWrap = el('div', 'table-wrap');
   const pager = el('div', 'pager');
-  page.append(tabs, banner, filters, resultInfo, tableWrap, pager);
+  const csvBtn = el('button', 'button secondary', '絞り込み結果をCSVで保存');
+  csvBtn.type = 'button';
+  page.append(tabs, banner, filters, resultInfo, csvBtn, tableWrap, pager);
   root.replaceChildren(page);
 
   let rows: unknown[][] = [];
   let fields: string[] = [];
+  let filteredRows: unknown[][] = [];
 
   const drawTabs = () => {
     tabs.replaceChildren();
@@ -291,6 +296,7 @@ function renderData(): void {
       if (!q) return true;
       return r.some((v, i) => i !== current.latIndex && i !== current.lonIndex && String(v ?? '').includes(q));
     });
+    filteredRows = filtered;
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if (pageNo >= pages) pageNo = pages - 1;
     resultInfo.textContent = `${current.label}：全${fmt(rows.length)}件中 ${fmt(filtered.length)}件が該当（${pageNo + 1}／${pages}ページ）`;
@@ -300,7 +306,7 @@ function renderData(): void {
       if (i === current.latIndex || i === current.lonIndex) return;
       hrow.append(el('th', '', i === current.prefIndex ? '都道府県' : f));
     });
-    hrow.append(el('th', '', '地図'));
+    hrow.append(el('th', '', '地図'), el('th', '', 'ブックマーク'));
     thead.append(hrow);
     const tbody = el('tbody');
     for (const r of filtered.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE)) {
@@ -323,6 +329,24 @@ function renderData(): void {
         td.textContent = '未確認';
       }
       tr.append(td);
+      const btd = el('td');
+      const saveBtn = el('button', 'button secondary', '保存');
+      saveBtn.type = 'button';
+      saveBtn.addEventListener('click', () => {
+        const name = String(r[0] ?? '名称未確認');
+        const prefName = PREFECTURES[Number(r[current.prefIndex]) - 1] ?? '都道府県未確認';
+        const key = 'japan-infrastructure-intelligence:bookmarks';
+        const items = loadBookmarks();
+        if (items.some((x) => x.title === name && x.kind === current.label)) {
+          saveBtn.textContent = '保存済み';
+          return;
+        }
+        items.unshift({ title: name, kind: current.label, note: `${prefName}（施設データ検索から保存）` });
+        localStorage.setItem(key, JSON.stringify(items));
+        saveBtn.textContent = '保存済み';
+      });
+      btd.append(saveBtn);
+      tr.append(btd);
       tbody.append(tr);
     }
     if (!filtered.length) {
@@ -359,6 +383,20 @@ function renderData(): void {
     }
   };
 
+  csvBtn.addEventListener('click', () => {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const head = fields.map((f, i) => (i === current.prefIndex ? '都道府県' : f));
+    const lines = [`# 出典：${current.source}／利用条件：${current.license}／${current.period}`, head.map(esc).join(',')];
+    for (const r of filteredRows) {
+      lines.push(r.map((v, i) => esc(i === current.prefIndex ? (PREFECTURES[Number(v) - 1] ?? '未確認') : (v === '' || v === null || v === undefined ? '未確認' : v))).join(','));
+    }
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `infrastructure-${current.key}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
   search.addEventListener('input', () => { query = search.value; pageNo = 0; drawTable(); });
   prefSelect.addEventListener('change', () => { prefFilter = Number(prefSelect.value); pageNo = 0; drawTable(); });
   void load();
@@ -402,6 +440,34 @@ function aggregateTable(title: string, data: Record<string, number> | undefined,
   table.append(thead, tbody);
   tableWrap.append(table);
   wrap.append(tableWrap);
+  return wrap;
+}
+
+function damDecadeChart(byDecade: Record<string, number> | undefined): HTMLElement {
+  const wrap = el('div', '');
+  wrap.append(el('h3', '', 'ダム竣工年代の分布（建設年度の集計であり、劣化状態ではありません）'));
+  if (!byDecade) { wrap.append(el('p', '', '集計データなし')); return wrap; }
+  const entries = Object.entries(byDecade)
+    .map(([k, v]) => ({ label: k, year: Number.parseInt(k, 10), count: v }))
+    .filter((e) => Number.isFinite(e.year))
+    .sort((a, b) => a.year - b.year);
+  const unknown = byDecade['未確認'] ?? 0;
+  const known = entries.reduce((acc, e) => acc + e.count, 0);
+  const before1980 = entries.filter((e) => e.year < 1980).reduce((acc, e) => acc + e.count, 0);
+  const share = known ? ((before1980 / known) * 100).toFixed(1) : '未確認';
+  wrap.append(el('p', '',
+    `竣工年代が確認できたダムは${fmt(known)}件（未確認${fmt(unknown)}件）。うち1970年代以前に竣工したものは${fmt(before1980)}件で、確認できた件数の${share}%です。` +
+    'これは建設年度の分布にすぎず、劣化や安全性を示すものではありません。実際の状態は定期点検結果と管理者の公表情報で確認してください。AI単独で修繕・更新の優先順位は確定しません。'));
+  const max = Math.max(1, ...entries.map((e) => e.count));
+  const chart = el('div', 'bar-chart');
+  for (const e of entries) {
+    const row = el('div', 'bar-row');
+    const bar = el('div', 'bar');
+    bar.style.width = `${Math.max(1, (e.count / max) * 100)}%`;
+    row.append(el('span', 'bar-label', e.label), bar, el('span', 'bar-value', `${fmt(e.count)}件`));
+    chart.append(row);
+  }
+  wrap.append(chart);
   return wrap;
 }
 
@@ -475,6 +541,7 @@ function renderStats(): void {
       aggregateTable('ダム 形式別', dam?.byType, '件'),
       aggregateTable('ダム 目的別（複数目的のダムは重複して数えています）', dam?.byPurpose, '件'),
       aggregateTable('ダム 竣工年代別', dam?.byDecade, '件'),
+      damDecadeChart(dam?.byDecade),
     );
     const power = meta.aggregates.powerKsj;
     container.append(
@@ -653,6 +720,88 @@ function renderRegions(): void {
   });
 }
 
+function renderCompare(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '地域比較（都道府県）'), notice(),
+    el('p', '', '最大3都道府県の施設数を並べて比較します。全国比は各項目の全国計に対する割合です。件数の多寡だけで整備水準や安全性は判断できません（面積・人口・地形・登録状況が異なります）。'));
+  const container = el('div', '');
+  container.append(el('p', '', 'データを読み込んでいます…'));
+  page.append(container);
+  root.replaceChildren(page);
+  loadMeta().then((meta) => {
+    container.replaceChildren();
+    const banner = el('div', 'source-banner');
+    banner.append(el('p', '', `出典：${KSJ}（CC BY 4.0／商用可データ）／ © OpenStreetMap contributors（ODbL）　取得日：2026年12月20日`));
+    container.append(banner);
+    const selected = [13, 27, 1];
+    const filterRow = el('div', 'filter-row');
+    const selects: HTMLSelectElement[] = [];
+    selected.forEach((code, idx) => {
+      const select = el('select', 'input');
+      select.setAttribute('aria-label', `比較する都道府県${idx + 1}`);
+      const none = el('option', '', '（選択しない）'); none.value = '0'; select.append(none);
+      PREFECTURES.forEach((p, i) => {
+        const opt = el('option', '', p); opt.value = String(i + 1); select.append(opt);
+      });
+      select.value = String(code);
+      selects.push(select);
+      filterRow.append(select);
+    });
+    const tableWrap = el('div', 'table-wrap');
+    const csvBtn = el('button', 'button secondary', '比較表をCSVで保存');
+    csvBtn.type = 'button';
+    container.append(filterRow, tableWrap, csvBtn);
+    const totals = new Map<string, number>();
+    for (const [key] of STAT_COLUMNS) {
+      totals.set(key, PREFECTURES.reduce((acc, _p, i) => acc + (meta.prefStats[String(i + 1)]?.[key] ?? 0), 0));
+    }
+    const draw = () => {
+      const codes = selects.map((sel) => Number(sel.value)).filter((c) => c > 0);
+      const table = el('table', 'data-table');
+      const thead = el('thead'); const hrow = el('tr');
+      hrow.append(el('th', '', '項目'), el('th', 'num', '全国計'));
+      for (const code of codes) hrow.append(el('th', 'num', PREFECTURES[code - 1] ?? '未確認'));
+      thead.append(hrow);
+      const tbody = el('tbody');
+      for (const [key, label] of STAT_COLUMNS) {
+        const tr = el('tr');
+        const total = totals.get(key) ?? 0;
+        tr.append(el('td', '', label), el('td', 'num', fmt(total)));
+        const values = codes.map((code) => meta.prefStats[String(code)]?.[key] ?? 0);
+        const maxValue = Math.max(...values, 0);
+        values.forEach((value) => {
+          const share = total ? ((value / total) * 100).toFixed(1) : '未確認';
+          const cell = el('td', 'num', `${fmt(value)}件（全国比${share}%）`);
+          if (codes.length > 1 && value === maxValue && value > 0) cell.classList.add('compare-max');
+          tr.append(cell);
+        });
+        tbody.append(tr);
+      }
+      table.append(thead, tbody);
+      tableWrap.replaceChildren(table);
+    };
+    selects.forEach((sel) => sel.addEventListener('change', draw));
+    csvBtn.addEventListener('click', () => {
+      const codes = selects.map((sel) => Number(sel.value)).filter((c) => c > 0);
+      const lines = ['# 出典：国土交通省 国土数値情報（CC BY 4.0等）／OpenStreetMap contributors（ODbL）取得日2026-12-20',
+        ['項目', '全国計', ...codes.map((c) => PREFECTURES[c - 1] ?? '')].join(',')];
+      for (const [key, label] of STAT_COLUMNS) {
+        lines.push([label, String(totals.get(key) ?? 0),
+          ...codes.map((c) => String(meta.prefStats[String(c)]?.[key] ?? 0))].join(','));
+      }
+      const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'infrastructure-prefecture-compare.csv';
+      a.click();
+      URL.revokeObjectURL(a.href);
+    });
+    draw();
+  }).catch(() => {
+    container.replaceChildren(el('p', '', 'データの読み込みに失敗しました。時間をおいて再読み込みしてください。'));
+  });
+}
+
 function renderBookmarks(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'ブックマーク・調査メモ'), notice(),
@@ -776,6 +925,7 @@ function route(): void {
   else if (hash.startsWith('#/projects')) renderProjects();
   else if (hash.startsWith('#/technologies')) renderTechnologies();
   else if (hash.startsWith('#/regions')) renderRegions();
+  else if (hash.startsWith('#/compare')) renderCompare();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();
   else if (hash.startsWith('#/sources')) renderSources();

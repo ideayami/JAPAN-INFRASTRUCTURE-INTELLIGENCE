@@ -40,3 +40,10 @@ table.data-table td.num, table.data-table th.num { text-align:right; }
 .cat-tabs button.active { background:var(--primary); color:#fff; font-weight:700; }
 .source-banner { background:#eef2f8; border:1px solid var(--border); border-radius:var(--radius); padding:14px 18px; line-height:1.7; margin:14px 0; font-size:.92rem; }
 .pager { display:flex; gap:10px; align-items:center; margin:12px 0; flex-wrap:wrap; }
+.bar-chart { display:grid; gap:4px; margin:12px 0 20px; }
+.bar-row { display:grid; grid-template-columns:90px 1fr 90px; gap:10px; align-items:center; font-size:.9rem; }
+.bar { height:14px; background:var(--primary); border-radius:4px; min-width:2px; }
+.bar-label { color:var(--muted); text-align:right; }
+.bar-value { color:var(--muted); }
+.compare-max { font-weight:800; color:var(--primary); }
+@media (max-width:560px){ .bar-row{grid-template-columns:70px 1fr 70px;} }
