@@ -130,6 +130,7 @@ app.innerHTML = `
         <a href="#/regions">地域別</a>
         <a href="#/compare">地域比較</a>
         <a href="#/disaster">災害関連情報</a>
+        <a href="#/aging">老朽化・点検</a>
         <a href="#/projects">整備・更新事業</a>
         <a href="#/technologies">インフラ技術</a>
         <a href="#/bookmarks">ブックマーク</a>
@@ -198,6 +199,7 @@ function renderHome(): void {
     ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
     ['地域比較', '最大3都道府県の施設数を全国比とあわせて比較', '#/compare'],
     ['災害関連情報', 'ハザードマップ・防災気象情報・通行規制など公式情報への入口', '#/disaster'],
+    ['老朽化・点検ガイド', '建設後50年以上の割合（公式推計）と分野別の点検制度', '#/aging'],
     ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
     ['インフラ技術検索', '点検・補修・長寿命化技術', '#/technologies'],
     ['ブックマーク', '施設・事業を保存（このブラウザ内）', '#/bookmarks'],
@@ -249,7 +251,8 @@ function renderData(): void {
   const params = parseHashParams();
   let current: DatasetDef = DATASETS.find((d) => d.key === params.get('cat')) ?? (DATASETS[0] as DatasetDef);
   let prefFilter = Number(params.get('pref') ?? '0') || 0;
-  let query = '';
+  let query = params.get('q') ?? '';
+  let sortMode = 'default';
   let pageNo = 0;
   const PAGE_SIZE = 100;
 
@@ -263,6 +266,7 @@ function renderData(): void {
   const search = el('input', 'input');
   search.placeholder = '名称・運営者・路線名などで検索';
   search.setAttribute('aria-label', '施設を検索');
+  search.value = query;
   const prefSelect = el('select', 'input');
   prefSelect.setAttribute('aria-label', '都道府県で絞り込み');
   const allOpt = el('option', '', 'すべての都道府県'); allOpt.value = '0'; prefSelect.append(allOpt);
@@ -270,7 +274,12 @@ function renderData(): void {
     const opt = el('option', '', p); opt.value = String(i + 1); prefSelect.append(opt);
   });
   prefSelect.value = String(prefFilter);
-  filters.append(search, prefSelect);
+  const sortSelect = el('select', 'input');
+  sortSelect.setAttribute('aria-label', '並び替え');
+  for (const [value, label] of [['default', '登録順'], ['name', '名称順'], ['pref', '都道府県順']] as Array<[string, string]>) {
+    const opt = el('option', '', label); opt.value = value; sortSelect.append(opt);
+  }
+  filters.append(search, prefSelect, sortSelect);
   const resultInfo = el('p', 'meta');
   const detailPanel = el('div', 'card');
   detailPanel.hidden = true;
@@ -302,6 +311,8 @@ function renderData(): void {
       if (!q) return true;
       return r.some((v, i) => i !== current.latIndex && i !== current.lonIndex && String(v ?? '').includes(q));
     });
+    if (sortMode === 'name') filtered.sort((a, b) => String(a[0] ?? '').localeCompare(String(b[0] ?? ''), 'ja'));
+    else if (sortMode === 'pref') filtered.sort((a, b) => Number(a[current.prefIndex] ?? 99) - Number(b[current.prefIndex] ?? 99) || String(a[0] ?? '').localeCompare(String(b[0] ?? ''), 'ja'));
     filteredRows = filtered;
     const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
     if (pageNo >= pages) pageNo = pages - 1;
@@ -435,6 +446,7 @@ function renderData(): void {
   });
   search.addEventListener('input', () => { query = search.value; pageNo = 0; drawTable(); });
   prefSelect.addEventListener('change', () => { prefFilter = Number(prefSelect.value); pageNo = 0; drawTable(); });
+  sortSelect.addEventListener('change', () => { sortMode = sortSelect.value; pageNo = 0; drawTable(); });
   void load();
 }
 
@@ -632,24 +644,41 @@ function renderStatistics(): void {
     });
     filters.append(indSelect, regionSelect);
     const summary = el('div', 'source-banner');
+    const chartWrap = el('div', '');
     const tableWrap = el('div', 'table-wrap');
     const csvBtn = el('button', 'button secondary', '表示中の指標・地域をCSVで保存');
     csvBtn.type = 'button';
-    container.append(filters, summary, tableWrap, csvBtn);
+    container.append(filters, summary, chartWrap, tableWrap, csvBtn);
     const draw = () => {
       const idx = Number(indSelect.value); const region = Number(regionSelect.value);
       const ind = data.indicators[idx];
       const rows = data.rows.filter((r) => r[0] === idx && r[1] === region).sort((a, b) => b[2] - a[2]);
       const latest = rows[0];
       const prevYear = latest ? rows.find((r) => r[2] === latest[2] - 1) : undefined;
+      const tenYearsAgo = latest ? rows.find((r) => r[2] === latest[2] - 10) : undefined;
       const nationalLatest = latest && region !== 0
         ? data.rows.find((r) => r[0] === idx && r[1] === 0 && r[2] === latest[2]) : undefined;
       const regionName = region === 0 ? '全国' : (PREFECTURES[region - 1] ?? '');
       summary.replaceChildren(el('p', '', latest
         ? `${regionName}・${ind?.name ?? ''}：最新 ${latest[2]}年 ${latest[3].toLocaleString('ja-JP')}${ind?.unit ?? ''}` +
           (prevYear ? `／前年比 ${prevYear[3] !== 0 ? ((latest[3] / prevYear[3] - 1) * 100).toFixed(1) : '算出不可'}%` : '／前年比 データなし') +
+          (tenYearsAgo ? `／10年前（${tenYearsAgo[2]}年）比 ${tenYearsAgo[3] !== 0 ? ((latest[3] / tenYearsAgo[3] - 1) * 100).toFixed(1) : '算出不可'}%` : '／10年前比 データなし') +
           (nationalLatest && nationalLatest[3] !== 0 ? `／全国比 ${((latest[3] / nationalLatest[3]) * 100).toFixed(1)}%` : '')
         : `${regionName}・${ind?.name ?? ''}：データなし`));
+      chartWrap.replaceChildren();
+      if (rows.length) {
+        chartWrap.append(el('h3', '', `推移グラフ（${regionName}・${ind?.name ?? ''}、単位：${ind?.unit ?? ''}）`));
+        const maxValue = Math.max(1, ...rows.map((r) => r[3]));
+        const chart = el('div', 'bar-chart');
+        for (const r of [...rows].sort((a, b) => a[2] - b[2])) {
+          const row = el('div', 'bar-row');
+          const bar = el('div', 'bar');
+          bar.style.width = `${Math.max(1, (r[3] / maxValue) * 100)}%`;
+          row.append(el('span', 'bar-label', `${r[2]}年`), bar, el('span', 'bar-value', r[3].toLocaleString('ja-JP')));
+          chart.append(row);
+        }
+        chartWrap.append(chart, el('p', 'meta', '棒の長さは表示中の期間の最大値を基準にしています。値がない年は表示していません（0ではありません）。'));
+      }
       const table = el('table', 'data-table');
       const thead = el('thead'); const hrow = el('tr');
       hrow.append(el('th', '', '年'), el('th', 'num', `${ind?.name ?? ''}（${ind?.unit ?? ''}）`), el('th', 'num', '前年差'));
@@ -887,6 +916,77 @@ function renderDisaster(): void {
   root.replaceChildren(page);
 }
 
+
+const AGING_ROWS: Array<[string, string, number, number, number]> = [
+  ['道路橋', '約73万橋（橋長2m以上）', 37, 54, 75],
+  ['トンネル', '約1万2千本', 25, 35, 52],
+  ['河川管理施設', '約2万8千施設', 22, 42, 65],
+  ['水道管路', '総延長 約74万km', 9, 21, 41],
+  ['下水道管渠', '総延長 約49万km', 7, 16, 34],
+  ['港湾施設', '約6万2千施設', 27, 44, 68],
+];
+const INSPECTION_ITEMS: CategoryInfo[] = [
+  { name: '道路橋・トンネル等の定期点検（5年に1回）', summary: '橋梁・トンネル等は知識と技能を有する者が5年に1回、近接目視を基本に点検し、健全性をⅠ健全／Ⅱ予防保全段階／Ⅲ早期措置段階／Ⅳ緊急措置段階の4段階で診断します。個別施設の判定区分は各道路管理者の公表情報で確認してください。', source: '国土交通省「法定点検に係る基準の体系」', url: 'https://www.mlit.go.jp/common/001260284.pdf' },
+  { name: '下水道管路の点検（腐食のおそれが大きい箇所）', summary: '下水の貯留その他の原因により腐食するおそれが大きい排水施設は、5年に1回以上の適切な頻度で点検することが法令で定められています。点検の年月日・実施者・結果の記録も求められます。個別管路の状態は各下水道管理者の公表情報で確認してください。', source: '国土交通省「下水道管路メンテナンス年報」', url: 'https://www.mlit.go.jp/mizukokudo/sewerage/content/H30_IM_G.pdf' },
+  { name: '社会資本の老朽化の現状と将来（建設後50年以上の割合）', summary: '国土交通省は建設後50年以上経過する施設の割合を分野別に公表しています。老朽化の状況は建設年度で一律に決まるのではなく、立地環境や維持管理の状況等によって異なるため、便宜的に建設後50年で整理したものと明示されています。', source: '国土交通省 インフラメンテナンス情報「社会資本の老朽化の現状と将来」', url: 'https://www.mlit.go.jp/sogoseisaku/maintenance/02research/02_01.html' },
+];
+
+function renderAging(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '老朽化・点検ガイド'), notice(),
+    el('p', '', '建設後50年以上経過する社会資本の割合（国土交通省公表値）と、分野別の点検制度の入口です。建設年度だけで劣化状態や安全性は判断できません。実際の状態は定期点検結果と管理者の公表情報で確認してください。AI単独で修繕・更新の優先順位は確定しません。'),
+    el('p', 'meta', '確認日：2026年12月23日／確認状態：公式情報で確認。2030年・2040年は将来推計であり、実測値ではありません。割合は建設年度不明の施設を除いて算出され、総数には建設年度不明の施設を含みます。'));
+  const banner = el('div', 'source-banner');
+  const agingLink = el('a', '', '国土交通省「社会資本の老朽化の現状と将来」を開く');
+  agingLink.href = 'https://www.mlit.go.jp/sogoseisaku/maintenance/02research/02_01.html';
+  agingLink.target = '_blank'; agingLink.rel = 'noopener noreferrer';
+  banner.append(el('p', '', '出典：国土交通省 インフラメンテナンス情報「社会資本の老朽化の現状と将来」（資料：国土交通省）'), agingLink);
+  page.append(banner, el('h2', '', '建設後50年以上経過する割合（2023年3月／2030年3月推計／2040年3月推計）'));
+  const tableWrap = el('div', 'table-wrap');
+  const table = el('table', 'data-table');
+  const thead = el('thead'); const hrow = el('tr');
+  hrow.append(el('th', '', '分野（総数の目安）'), el('th', 'num', '2023年3月'), el('th', 'num', '2030年3月（推計）'), el('th', 'num', '2040年3月（推計）'), el('th', '', '2040年推計の割合'));
+  thead.append(hrow);
+  const tbody = el('tbody');
+  for (const [name, scale, y2023, y2030, y2040] of AGING_ROWS) {
+    const tr = el('tr');
+    const barCell = el('td', '');
+    const bar = el('div', 'bar');
+    bar.style.width = `${y2040}%`;
+    barCell.append(bar);
+    tr.append(el('td', '', `${name}［${scale}］`), el('td', 'num', `約${y2023}%`),
+      el('td', 'num', `約${y2030}%`), el('td', 'num', `約${y2040}%`), barCell);
+    tbody.append(tr);
+  }
+  table.append(thead, tbody);
+  tableWrap.append(table);
+  page.append(tableWrap,
+    el('p', 'meta', '河川管理施設・港湾施設の対象範囲には注記があります（出典ページ参照）。この割合は建設年度による整理であり、点検で確認された劣化・健全性とは区別します。市民投稿は公式点検情報の代替にしません。'),
+    el('h2', '', '分野別の点検制度（公式情報への入口）'));
+  const search = el('input', 'input');
+  search.placeholder = '点検制度で検索（例：橋梁、下水道）';
+  search.setAttribute('aria-label', '点検制度を検索');
+  const list = el('div', 'card-grid');
+  const draw = () => {
+    list.replaceChildren();
+    const q = search.value.trim();
+    for (const item of INSPECTION_ITEMS.filter((i) => !q || i.name.includes(q) || i.summary.includes(q))) {
+      const card = el('article', 'card');
+      const link = el('a', 'button secondary', '出典（公式ページ）を開く');
+      link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', '', item.summary),
+        el('p', 'meta', `出典：${item.source}／確認日：2026年12月23日。個別施設の点検結果・修繕・更新情報は管理者の公表情報で確認してください。未公表のものは未確認です。`),
+        link);
+      list.append(card);
+    }
+    if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  page.append(search, list);
+  root.replaceChildren(page);
+}
+
 function renderBookmarks(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'ブックマーク・調査メモ'), notice(),
@@ -993,6 +1093,7 @@ function renderSources(): void {
     ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '対象期間はデータごとに異なるため個別一覧は未掲載', '非商用条件のため個別一覧は掲載せず、浄水場・下水処理場はOpenStreetMap分を一覧掲載'],
     ['公式統計（時系列）31指標', '総務省統計局 統計ダッシュボード', '公共データ利用規約（第1.0版）（PDL1.0）', '指標ごとに1975〜2024年／2026年12月21日取得', '全国・都道府県別に時系列掲載（公式統計ページ）'],
     ['災害関連情報（公式リンク）', '国土交通省・国土地理院・気象庁の公式ページ', 'リンク掲載のみ（データ取り込みなし）', '2026年12月22日確認', '災害関連情報ページに公式入口を掲載。警報・通行規制の最新値は公式ページで確認'],
+    ['老朽化・点検制度（公式公表値・リンク）', '国土交通省 インフラメンテナンス情報ほか', '公表値の引用とリンク掲載のみ（データ取り込みなし）', '2023年3月時点の割合と2030年・2040年推計／2026年12月23日確認', '老朽化・点検ページに分野別の割合と点検制度の入口を掲載。建設年度と劣化状態を区別して表示'],
     ['橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
   ];
   for (const r of rows) {
@@ -1026,6 +1127,7 @@ function route(): void {
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/compare')) renderCompare();
   else if (hash.startsWith('#/disaster')) renderDisaster();
+  else if (hash.startsWith('#/aging')) renderAging();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();
   else if (hash.startsWith('#/sources')) renderSources();
