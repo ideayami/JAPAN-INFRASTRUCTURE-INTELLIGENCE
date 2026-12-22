@@ -129,6 +129,7 @@ app.innerHTML = `
         <a href="#/statistics">公式統計（時系列）</a>
         <a href="#/regions">地域別</a>
         <a href="#/compare">地域比較</a>
+        <a href="#/disaster">災害関連情報</a>
         <a href="#/projects">整備・更新事業</a>
         <a href="#/technologies">インフラ技術</a>
         <a href="#/bookmarks">ブックマーク</a>
@@ -167,6 +168,8 @@ const SOURCES = [
   { name: 'data.go.jp', url: 'https://www.data.go.jp/', note: '政府オープンデータ' },
   { name: 'e-Stat', url: 'https://www.e-stat.go.jp/', note: '地域統計' },
   { name: 'OpenStreetMap', url: 'https://www.openstreetmap.org/copyright', note: 'ダム・橋梁・灯台・浄水場等の公開地図データ（ODbL）' },
+  { name: 'ハザードマップポータルサイト', url: 'https://disaportal.gsi.go.jp/', note: '洪水・土砂災害・津波等の災害リスク情報（国土交通省・国土地理院）' },
+  { name: '気象庁', url: 'https://www.jma.go.jp/jma/kishou/know/bosai/doshakeikai.html', note: '土砂キキクル等、防災気象情報の公式説明' },
 ];
 
 function sourceCards(): HTMLElement {
@@ -194,6 +197,7 @@ function renderHome(): void {
     ['公式統計（時系列）', '道路延長・水道普及・下水道普及など公式統計31指標の全国・都道府県別推移', '#/statistics'],
     ['地域別インフラ情報', '都道府県ごとの施設数', '#/regions'],
     ['地域比較', '最大3都道府県の施設数を全国比とあわせて比較', '#/compare'],
+    ['災害関連情報', 'ハザードマップ・防災気象情報・通行規制など公式情報への入口', '#/disaster'],
     ['整備・更新事業検索', '更新計画・整備事業の種類', '#/projects'],
     ['インフラ技術検索', '点検・補修・長寿命化技術', '#/technologies'],
     ['ブックマーク', '施設・事業を保存（このブラウザ内）', '#/bookmarks'],
@@ -268,11 +272,13 @@ function renderData(): void {
   prefSelect.value = String(prefFilter);
   filters.append(search, prefSelect);
   const resultInfo = el('p', 'meta');
+  const detailPanel = el('div', 'card');
+  detailPanel.hidden = true;
   const tableWrap = el('div', 'table-wrap');
   const pager = el('div', 'pager');
   const csvBtn = el('button', 'button secondary', '絞り込み結果をCSVで保存');
   csvBtn.type = 'button';
-  page.append(tabs, banner, filters, resultInfo, csvBtn, tableWrap, pager);
+  page.append(tabs, banner, filters, resultInfo, csvBtn, detailPanel, tableWrap, pager);
   root.replaceChildren(page);
 
   let rows: unknown[][] = [];
@@ -306,7 +312,7 @@ function renderData(): void {
       if (i === current.latIndex || i === current.lonIndex) return;
       hrow.append(el('th', '', i === current.prefIndex ? '都道府県' : f));
     });
-    hrow.append(el('th', '', '地図'), el('th', '', 'ブックマーク'));
+    hrow.append(el('th', '', '地図'), el('th', '', '施設詳細'), el('th', '', 'ブックマーク'));
     thead.append(hrow);
     const tbody = el('tbody');
     for (const r of filtered.slice(pageNo * PAGE_SIZE, (pageNo + 1) * PAGE_SIZE)) {
@@ -329,6 +335,35 @@ function renderData(): void {
         td.textContent = '未確認';
       }
       tr.append(td);
+      const dtd = el('td');
+      const detailBtn = el('button', 'button secondary', '詳細');
+      detailBtn.type = 'button';
+      detailBtn.addEventListener('click', () => {
+        detailPanel.replaceChildren();
+        detailPanel.hidden = false;
+        const name = String(r[0] ?? '名称未確認');
+        detailPanel.append(el('h2', '', `施設詳細：${name}`),
+          el('p', 'meta', `分類：${current.label}／出典：${current.source}／利用条件：${current.license}／対象期間・取得日：${current.period}`));
+        const list = el('div', '');
+        fields.forEach((f, i) => {
+          if (i === current.latIndex || i === current.lonIndex) return;
+          const v = r[i];
+          const text = i === current.prefIndex
+            ? (PREFECTURES[Number(v) - 1] ?? '未確認')
+            : (v === '' || v === null || v === undefined ? '未確認' : String(v));
+          list.append(el('p', '', `${i === current.prefIndex ? '都道府県' : f}：${text}`));
+        });
+        detailPanel.append(list,
+          el('p', '', '点検結果・修繕・更新情報：このデータセットには含まれていないため未取得です。管理者（国・自治体・事業者）の公表情報で確認してください。建設年度が表示されても、それだけで劣化状態や安全性は判断できません。'),
+          el('p', 'meta', '市民投稿や口コミは公式点検情報とは区別します。本サイトはAI単独で安全性・優先順位を確定しません。'));
+        const closeBtn = el('button', 'button secondary', '詳細を閉じる');
+        closeBtn.type = 'button';
+        closeBtn.addEventListener('click', () => { detailPanel.hidden = true; });
+        detailPanel.append(closeBtn);
+        detailPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      dtd.append(detailBtn);
+      tr.append(dtd);
       const btd = el('td');
       const saveBtn = el('button', 'button secondary', '保存');
       saveBtn.type = 'button';
@@ -366,6 +401,7 @@ function renderData(): void {
   };
 
   const load = async () => {
+    detailPanel.hidden = true;
     drawTabs();
     banner.replaceChildren(
       el('p', '', `出典：${current.source}`),
@@ -815,6 +851,42 @@ function renderCompare(): void {
   });
 }
 
+
+const DISASTER_ITEMS: CategoryInfo[] = [
+  { name: 'ハザードマップ（洪水・土砂災害・津波等）', summary: '重ねるハザードマップと、市区町村が公開する各種ハザードマップを検索できるわがまちハザードマップで、身のまわりの災害リスクや避難場所を確認できます。想定区域は条件により変わるため、最新の公式表示で確認してください。', source: '国土交通省・国土地理院「ハザードマップポータルサイト」', url: 'https://disaportal.gsi.go.jp/' },
+  { name: '防災気象情報・キキクル（危険度分布）', summary: '土砂キキクルは大雨による土砂災害発生の危険度の高まりを地図上で示す情報です。警報・注意報や自治体の避難情報とあわせて確認してください。本サイトは警報を発令する機関ではありません。', source: '気象庁「土砂キキクル」', url: 'https://www.jma.go.jp/jma/kishou/know/bosai/doshakeikai.html' },
+  { name: '災害時の交通・物流情報（通行止め・運休等）', summary: '道路の通行止め・交通規制、鉄道・航空の運行情報など、災害時に確認すべき交通・物流情報への公式リンク集です。個別施設の被災・復旧状況は管理者の公表情報が確定情報であり、未公表のものは未確認として扱います。', source: '国土交通省「防災ポータル 交通・物流情報」', url: 'https://www.mlit.go.jp/river/bousai/bousai-portal/helpful04/index.html' },
+  { name: '道路防災情報', summary: '現在対応中の災害・防災情報や道路の規制状況、各地の通行止めの可能性に関するお知らせへの入口です。通行可否は現地の規制表示と道路管理者の最新情報に従ってください。', source: '国土交通省「道路防災情報」', url: 'https://www.mlit.go.jp/road/bosai/bosai.html' },
+];
+
+function renderDisaster(): void {
+  const page = el('section', '');
+  page.append(el('h1', '', '災害関連情報（公式情報への入口）'), notice(),
+    el('p', '', '災害リスク・警報・通行規制は刻々と変わるため、本サイトでは取り込んで再表示せず、公式ページへの入口だけを掲載します（無断スクレイピングは行いません）。避難の判断は自治体の避難情報と気象庁等の最新公式情報に従ってください。'),
+    el('p', 'meta', '確認日：2026年12月22日／確認状態：公式情報で確認。施設の被災・点検・復旧状況は管理者の公表情報と区別し、公表がないものは未確認です。市民投稿は公式点検情報の代替にしません。'));
+  const search = el('input', 'input');
+  search.placeholder = '災害情報で検索（例：洪水、通行止め）';
+  search.setAttribute('aria-label', '災害関連情報を検索');
+  const list = el('div', 'card-grid');
+  const draw = () => {
+    list.replaceChildren();
+    const q = search.value.trim();
+    for (const item of DISASTER_ITEMS.filter((i) => !q || i.name.includes(q) || i.summary.includes(q))) {
+      const card = el('article', 'card');
+      const link = el('a', 'button secondary', '公式ページを開く');
+      link.href = item.url; link.target = '_blank'; link.rel = 'noopener noreferrer';
+      card.append(el('h3', '', item.name), el('p', '', item.summary),
+        el('p', 'meta', `出典：${item.source}／確認日：2026年12月22日`), link);
+      list.append(card);
+    }
+    if (!list.children.length) list.append(el('p', '', '該当する項目がありません。'));
+  };
+  search.addEventListener('input', draw);
+  draw();
+  page.append(search, list, sourceCards());
+  root.replaceChildren(page);
+}
+
 function renderBookmarks(): void {
   const page = el('section', '');
   page.append(el('h1', '', 'ブックマーク・調査メモ'), notice(),
@@ -856,7 +928,20 @@ function renderBookmarks(): void {
     draw();
     form.reset();
   });
-  page.append(card, form);
+  const csvBtn = el('button', 'button secondary', 'ブックマークをCSVで保存');
+  csvBtn.type = 'button';
+  csvBtn.addEventListener('click', () => {
+    const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
+    const lines = ['# ブックマーク（このブラウザ内に保存された内容）', '名称,種類,メモ',
+      ...items.map((x) => [x.title, x.kind, x.note].map(esc).join(','))];
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'infrastructure-bookmarks.csv';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+  page.append(card, csvBtn, form);
   root.replaceChildren(page);
 }
 
@@ -907,6 +992,7 @@ function renderSources(): void {
     ['発電施設公式集計', `${KSJ}「発電施設（P03）」`, '非商用（再配布を除く）', '2013年度／2026年12月20日取得', '種別・都道府県別集計のみ（個別施設は未掲載）'],
     ['上下水道施設（公式）', `${KSJ}「上水道関連施設（P21）」「下水道関連施設（P22）」`, '非商用（再配布を除く）', '対象期間はデータごとに異なるため個別一覧は未掲載', '非商用条件のため個別一覧は掲載せず、浄水場・下水処理場はOpenStreetMap分を一覧掲載'],
     ['公式統計（時系列）31指標', '総務省統計局 統計ダッシュボード', '公共データ利用規約（第1.0版）（PDL1.0）', '指標ごとに1975〜2024年／2026年12月21日取得', '全国・都道府県別に時系列掲載（公式統計ページ）'],
+    ['災害関連情報（公式リンク）', '国土交通省・国土地理院・気象庁の公式ページ', 'リンク掲載のみ（データ取り込みなし）', '2026年12月22日確認', '災害関連情報ページに公式入口を掲載。警報・通行規制の最新値は公式ページで確認'],
     ['橋梁点検結果等', '国土交通省・自治体の公表情報', '公表元ごとに利用条件が異なるため一括取り込みは未実施', '公表元ごとに異なる', '個別データは未掲載（利用条件を確認できたものから段階実装）。点検制度の概要は整備・更新事業ページに公式出典付きで掲載'],
   ];
   for (const r of rows) {
@@ -939,6 +1025,7 @@ function route(): void {
   else if (hash.startsWith('#/technologies')) renderTechnologies();
   else if (hash.startsWith('#/regions')) renderRegions();
   else if (hash.startsWith('#/compare')) renderCompare();
+  else if (hash.startsWith('#/disaster')) renderDisaster();
   else if (hash.startsWith('#/bookmarks')) renderBookmarks();
   else if (hash.startsWith('#/ai')) renderAi();
   else if (hash.startsWith('#/sources')) renderSources();

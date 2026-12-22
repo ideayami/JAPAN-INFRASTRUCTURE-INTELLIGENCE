@@ -53,3 +53,12 @@ test('公式統計31指標と要約表示がある', () => {
   assert.match(main, /前年比/);
   assert.match(main, /全国比/);
 });
+
+test('災害関連情報と施設詳細とブックマークCSVがある', () => {
+  assert.match(main, /renderDisaster/);
+  assert.match(main, /disaportal\.gsi\.go\.jp/);
+  assert.match(main, /本サイトは警報を発令する機関ではありません/);
+  assert.match(main, /施設詳細：/);
+  assert.match(main, /点検結果・修繕・更新情報：このデータセットには含まれていないため未取得/);
+  assert.match(main, /ブックマークをCSVで保存/);
+});
