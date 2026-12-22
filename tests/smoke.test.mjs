@@ -62,3 +62,13 @@ test('災害関連情報と施設詳細とブックマークCSVがある', () =>
   assert.match(main, /点検結果・修繕・更新情報：このデータセットには含まれていないため未取得/);
   assert.match(main, /ブックマークをCSVで保存/);
 });
+
+test('老朽化・点検ガイドと統計グラフと施設検索の並び替えがある', () => {
+  assert.match(main, /renderAging/);
+  assert.match(main, /建設後50年以上経過する割合/);
+  assert.match(main, /sogoseisaku\/maintenance\/02research\/02_01\.html/);
+  assert.match(main, /将来推計であり、実測値ではありません/);
+  assert.match(main, /推移グラフ/);
+  assert.match(main, /10年前/);
+  assert.match(main, /都道府県順/);
+});
